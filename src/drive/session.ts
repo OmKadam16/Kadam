@@ -1,0 +1,443 @@
+// D-53: `kadam drive` — drive a built site by element name, in short text.
+//
+//   open /                    the page and its outline
+//   click download            what changed, and whether it is what the source says
+//   hover card1 | type email "me@x.com" | press Escape | width 390 | back
+//   check                     problems on this page at this width, as text
+//   outline                   this page's outline again
+//   look hero                 a picture of one element, saved to a file
+//
+// It never opens another site: a link away from the site is reported, not followed.
+
+import { createServer, type Server } from "node:http";
+import { writeFileSync } from "node:fs";
+import { extname, join } from "node:path";
+
+import type { IrElement, PageIR } from "../compiler/ir.js";
+import { outlinePage, pageHandles } from "../compiler/outline.js";
+import type { OutputFile } from "../compiler/compile.js";
+import { ChromePage, HiddenChrome } from "./chrome.js";
+
+const TYPES: Readonly<Record<string, string>> = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".gif": "image/gif", ".woff2": "font/woff2",
+  ".woff": "font/woff", ".json": "application/json", ".mp4": "video/mp4", ".webm": "video/webm", ".vtt": "text/vtt",
+};
+
+/** What a click should do, from the source. */
+interface Expected {
+  readonly path?: string;
+  readonly dialog?: string;
+  readonly shown?: string;
+  readonly hidden?: string;
+}
+
+/** What the page looks like to an agent, compared before and after each step. */
+interface Observation {
+  readonly path: string;
+  readonly focus: string | null;
+  readonly dialogs: readonly string[];
+  readonly visible: readonly string[];
+  readonly values: Readonly<Record<string, string>>;
+  readonly expanded: Readonly<Record<string, string>>;
+}
+
+/** Runs in the page: names come from `window.__kdmHandles` (node id to handle). */
+const PAGE_HELPERS = String.raw`
+window.__kdm = {
+  handle(element) {
+    for (let node = element; node && node.getAttribute; node = node.parentElement) {
+      const id = node.getAttribute("data-kdm-id");
+      if (id && window.__kdmHandles[id]) return window.__kdmHandles[id];
+    }
+    return null;
+  },
+  node(handle) {
+    const id = Object.keys(window.__kdmHandles).find((key) => window.__kdmHandles[key] === handle);
+    return id ? document.querySelector('[data-kdm-id="' + id + '"]') : null;
+  },
+  shown(element) {
+    if (!element.checkVisibility({ checkVisibilityCSS: true })) return false;
+    // A lazy picture has no size until it loads; it is shown when CSS shows it.
+    if (element.tagName === "IMG") return true;
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  },
+  observe() {
+    const all = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]);
+    const values = {};
+    const expanded = {};
+    for (const node of all) {
+      const handle = window.__kdmHandles[node.getAttribute("data-kdm-id")];
+      const control = node.matches("input, select, textarea") ? node : node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input");
+      if (control) values[handle] = control.type === "checkbox" || control.type === "radio" ? String(control.checked) : control.value;
+      if (node.hasAttribute("aria-expanded")) expanded[handle] = node.getAttribute("aria-expanded");
+      if (node.tagName === "DETAILS") expanded[handle] = String(node.open);
+    }
+    const active = document.activeElement && document.activeElement !== document.body ? window.__kdm.handle(document.activeElement) : null;
+    return {
+      path: location.pathname + location.hash,
+      focus: active,
+      dialogs: [...document.querySelectorAll("dialog[open]")].map((dialog) => window.__kdm.handle(dialog)).filter(Boolean),
+      visible: all.filter((node) => window.__kdm.shown(node)).map((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]),
+      values,
+      expanded,
+    };
+  },
+  problems() {
+    const out = [];
+    const width = window.innerWidth;
+    if (document.documentElement.scrollWidth > width + 1) {
+      const wide = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdm.shown(node) && node.getBoundingClientRect().right > width + 1)
+        .map((node) => window.__kdm.handle(node)).filter(Boolean);
+      const deepest = wide.filter((handle, index) => wide.indexOf(handle) === index).slice(-3);
+      out.push("the page scrolls sideways at " + width + "px (" + document.documentElement.scrollWidth + "px wide); wider than the screen: " + deepest.join(", "));
+    }
+    const controls = [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex='0']")].filter((node) => window.__kdm.shown(node) && !node.closest(".kdm-tooltip"));
+    for (const node of controls) {
+      const box = node.getBoundingClientRect();
+      const name = window.__kdm.handle(node) || node.tagName.toLowerCase();
+      const inline = node.matches(".kdm-inline-link");
+      // WCAG 2.5.8: a target under 24px passes when a 24px circle on its middle touches no other target.
+      if (!inline && (box.width < 24 || box.height < 24)) {
+        const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+        const crowded = controls.some((other) => {
+          if (other === node || other.contains(node) || node.contains(other)) return false;
+          const o = other.getBoundingClientRect();
+          const dx = Math.max(o.left - cx, 0, cx - o.right), dy = Math.max(o.top - cy, 0, cy - o.bottom);
+          return Math.hypot(dx, dy) < 12;
+        });
+        if (crowded) out.push(name + " is " + Math.round(box.width) + " by " + Math.round(box.height) + "px and close to another control; give it 24px or more room");
+      }
+      if (box.right < 0 || box.left > width) out.push(name + " is off the screen");
+      const middle = document.elementFromPoint(Math.min(Math.max(box.left + box.width / 2, 0), width - 1), Math.min(Math.max(box.top + box.height / 2, 0), window.innerHeight - 1));
+      if (box.top >= 0 && box.bottom <= window.innerHeight && middle && middle !== node && !node.contains(middle) && !middle.contains(node)) out.push(name + " is covered by " + (window.__kdm.handle(middle) || middle.tagName.toLowerCase()));
+    }
+    for (const image of document.images) if (image.complete && image.naturalWidth === 0 && window.__kdm.shown(image)) out.push((window.__kdm.handle(image) || "an image") + " did not load (" + image.getAttribute("src") + ")");
+    return [...new Set(out)];
+  },
+};
+`;
+
+export class DriveSession {
+  readonly #pages: readonly PageIR[];
+  readonly #files: ReadonlyMap<string, string | Uint8Array>;
+  #server: Server | null = null;
+  #origin = "";
+  #chrome: HiddenChrome | null = null;
+  #page: ChromePage | null = null;
+  #current: PageIR | null = null;
+  #width = 1280;
+  readonly #lookDirectory: string;
+
+  constructor(pages: readonly PageIR[], files: readonly OutputFile[], lookDirectory: string) {
+    this.#pages = pages;
+    this.#files = new Map(files.map((file) => [`/${file.path}`, file.contents]));
+    this.#lookDirectory = lookDirectory;
+  }
+
+  async start(chromePath: string): Promise<void> {
+    this.#server = createServer((request, response) => {
+      const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+      const key = this.#files.has(path) ? path : `${path.replace(/\/$/, "")}/index.html`;
+      const body = this.#files.get(key);
+      if (body === undefined) {
+        response.writeHead(404).end();
+        return;
+      }
+      response.writeHead(200, { "content-type": TYPES[extname(key)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);
+    });
+    await new Promise<void>((resolve) => this.#server!.listen(0, "127.0.0.1", resolve));
+    const address = this.#server.address();
+    this.#origin = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;
+    this.#chrome = await HiddenChrome.launch(chromePath);
+    this.#page = await this.#chrome.page();
+    await this.#page.send("Page.enable");
+    await this.#page.send("Runtime.enable");
+    await this.#setWidth(this.#width);
+  }
+
+  close(): void {
+    this.#page?.close();
+    this.#chrome?.close();
+    this.#server?.close();
+    this.#server?.closeAllConnections();
+  }
+
+  /** Runs one command line and returns what to tell the agent. */
+  async run(line: string): Promise<string[]> {
+    const words = splitCommand(line);
+    const [command, ...rest] = words;
+    if (command !== "open" && command !== "width" && this.#current === null) return [`no page is open; open one of ${this.#pages.map((page) => page.route).join(", ")}`];
+    try {
+      switch (command) {
+        case "open": return await this.#open(rest[0] ?? "/");
+        case "click": return await this.#click(rest[0]);
+        case "hover": return await this.#hover(rest[0]);
+        case "type": return await this.#type(rest[0], rest[1]);
+        case "press": return await this.#press(rest[0]);
+        case "width": return await this.#widthCommand(rest[0]);
+        case "back": return await this.#back();
+        case "check": return await this.#check();
+        case "outline": return this.#current === null ? ["no page is open; open / first"] : outlinePage(this.#current).split("\n");
+        case "look": return await this.#look(rest[0]);
+        default: return [`I don't know the command ${JSON.stringify(command ?? "")}; use open, click, hover, type, press, width, back, check, outline or look`];
+      }
+    } catch (error) {
+      return [`failed: ${error instanceof Error ? error.message : String(error)}`];
+    }
+  }
+
+  async #setWidth(width: number): Promise<void> {
+    this.#width = width;
+    await this.#page!.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+    // Behaviour, not animation: reduced motion makes every step settle at once.
+    await this.#page!.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  }
+
+  async #open(route: string): Promise<string[]> {
+    const page = this.#pageFor(route);
+    if (page === null) return [`no page at ${route}; pages: ${this.#pages.map((candidate) => candidate.route).join(", ")}`];
+    const loaded = this.#page!.once("Page.loadEventFired", 10000);
+    await this.#page!.send("Page.navigate", { url: `${this.#origin}${route}` });
+    await loaded;
+    await this.#ready();
+    const problems = await this.#page!.evaluate<string[]>("window.__kdm.problems()");
+    // The outline is one command away (`outline`); an agent that has read it does not pay for it twice.
+    return [`opened ${this.#current!.route} "${this.#current!.title}"`, ...problems.map((problem) => `problem: ${problem}`)];
+  }
+
+  #pageFor(path: string): PageIR | null {
+    const plain = path.split("#")[0]!.split("?")[0]!;
+    const withSlash = plain.endsWith("/") ? plain : `${plain}/`;
+    return this.#pages.find((page) => page.route === plain || page.route === withSlash || `${page.route}/` === withSlash) ?? null;
+  }
+
+  /** After a load: which page this is, and the helpers with its handles. */
+  async #ready(): Promise<void> {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      try {
+        const state = await this.#page!.evaluate<string>("document.readyState");
+        if (state === "complete") break;
+      } catch {
+        // The page is between documents.
+      }
+      await sleep(100);
+    }
+    const path = await this.#page!.evaluate<string>("location.pathname");
+    this.#current = this.#pageFor(path);
+    const handles = this.#current === null ? {} : Object.fromEntries(pageHandles(this.#current));
+    await this.#page!.evaluate(`window.__kdmHandles = ${JSON.stringify(handles)}; ${PAGE_HELPERS}; true`);
+  }
+
+  #element(handle: string | undefined): IrElement | null {
+    if (this.#current === null || handle === undefined) return null;
+    const handles = pageHandles(this.#current);
+    const found = (list: readonly IrElement[]): IrElement | null => {
+      for (const element of list) {
+        if (handles.get(element.nodeId) === handle) return element;
+        const inner = found(element.children);
+        if (inner !== null) return inner;
+      }
+      return null;
+    };
+    return found(this.#current.elements);
+  }
+
+  #unknown(handle: string | undefined): string[] {
+    if (this.#current === null) return ["no page is open; open / first"];
+    const all = [...pageHandles(this.#current).values()];
+    const close = all.filter((candidate) => handle !== undefined && (candidate.includes(handle) || handle.includes(candidate))).slice(0, 5);
+    return [`nothing on ${this.#current.route} is called ${JSON.stringify(handle ?? "")}${close.length > 0 ? `; did you mean ${close.join(", ")}?` : "; run outline to see the names"}`];
+  }
+
+  /** Scrolls it into view and returns the middle of its box, or why it cannot be pressed. */
+  async #target(handle: string): Promise<{ x: number; y: number } | string> {
+    return this.#page!.evaluate<{ x: number; y: number } | string>(`(() => {
+      const node = window.__kdm.node(${JSON.stringify(handle)});
+      if (!node) return "it is not on the page";
+      node.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      if (!window.__kdm.shown(node)) return "it is hidden";
+      const box = node.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      const top = document.elementFromPoint(x, y);
+      if (top && top !== node && !node.contains(top) && !top.contains(node)) return "it is covered by " + (window.__kdm.handle(top) || top.tagName.toLowerCase());
+      return { x, y };
+    })()`);
+  }
+
+  async #observe(): Promise<Observation> {
+    return this.#page!.evaluate<Observation>("window.__kdm.observe()");
+  }
+
+  async #click(handle: string | undefined): Promise<string[]> {
+    const element = this.#element(handle);
+    if (element === null) return this.#unknown(handle);
+    // Never leave the site: say where it goes instead.
+    if (element.action?.kind === "external") return [`${handle} opens ${element.action.url} (another site; not followed)`];
+    if (element.action?.kind === "href" && /^(mailto|tel):/.test(element.action.href)) return [`${handle} opens ${element.action.href} (not followed)`];
+    const at = await this.#target(handle!);
+    if (typeof at === "string") return [`cannot click ${handle}: ${at}`];
+    const before = await this.#observe();
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await this.#page!.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+    }
+    return this.#after(before, this.#expected(element));
+  }
+
+  async #hover(handle: string | undefined): Promise<string[]> {
+    const element = this.#element(handle);
+    if (element === null) return this.#unknown(handle);
+    const at = await this.#target(handle!);
+    if (typeof at === "string") return [`cannot hover ${handle}: ${at}`];
+    const before = await this.#observe();
+    await this.#page!.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    const lines = await this.#after(before, null);
+    const tip = await this.#page!.evaluate<string | null>(`(() => { const node = window.__kdm.node(${JSON.stringify(handle)}); const tip = node && node.querySelector(".kdm-tooltip"); return tip && getComputedStyle(tip).opacity !== "0" ? tip.textContent : null; })()`);
+    return tip === null ? lines : [...lines.filter((line) => line !== "nothing changed"), `its tooltip shows ${JSON.stringify(tip)}`];
+  }
+
+  async #type(handle: string | undefined, text: string | undefined): Promise<string[]> {
+    const element = this.#element(handle);
+    if (element === null) return this.#unknown(handle);
+    if (text === undefined) return [`type needs the words in quotes: type ${handle} "..."`];
+    const focused = await this.#page!.evaluate<boolean>(`(() => { const node = window.__kdm.node(${JSON.stringify(handle)}); const control = node && (node.matches("input, textarea, select") ? node : node.querySelector("input, textarea, select")); if (!control) return false; control.scrollIntoView({ block: "center" }); control.focus(); if (control.select) control.select(); return true; })()`);
+    if (!focused) return [`${handle} is not something you can type in`];
+    const before = await this.#observe();
+    await this.#page!.send("Input.insertText", { text });
+    return this.#after(before, null);
+  }
+
+  async #press(key: string | undefined): Promise<string[]> {
+    const keys: Readonly<Record<string, { key: string; code: string; keyCode: number }>> = {
+      Escape: { key: "Escape", code: "Escape", keyCode: 27 }, Enter: { key: "Enter", code: "Enter", keyCode: 13 }, Tab: { key: "Tab", code: "Tab", keyCode: 9 },
+      Space: { key: " ", code: "Space", keyCode: 32 }, ArrowDown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 }, ArrowUp: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
+      ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 }, ArrowRight: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+    };
+    const chosen = keys[key ?? ""];
+    if (chosen === undefined) return [`press takes ${Object.keys(keys).join(", ")}`];
+    const before = await this.#observe();
+    await this.#page!.send("Input.dispatchKeyEvent", { type: "keyDown", key: chosen.key, code: chosen.code, windowsVirtualKeyCode: chosen.keyCode, ...(chosen.key === "Enter" ? { text: "\r" } : {}) });
+    await this.#page!.send("Input.dispatchKeyEvent", { type: "keyUp", key: chosen.key, code: chosen.code, windowsVirtualKeyCode: chosen.keyCode });
+    return this.#after(before, null);
+  }
+
+  async #widthCommand(value: string | undefined): Promise<string[]> {
+    const width = Number(value);
+    if (!Number.isInteger(width) || width < 240 || width > 3840) return ["width takes a number of pixels from 240 to 3840, like width 390"];
+    await this.#setWidth(width);
+    await sleep(150);
+    const problems = this.#current === null ? [] : await this.#page!.evaluate<string[]>("window.__kdm.problems()");
+    return [`the window is ${width}px wide`, ...problems.map((problem) => `problem: ${problem}`)];
+  }
+
+  async #back(): Promise<string[]> {
+    const before = this.#current === null ? null : await this.#observe();
+    await this.#page!.evaluate("history.back(); true");
+    await sleep(400);
+    await this.#ready();
+    return before === null ? [`now at ${this.#current?.route ?? "?"}`] : this.#describe(before, await this.#observe(), null);
+  }
+
+  async #check(): Promise<string[]> {
+    if (this.#current === null) return ["no page is open; open / first"];
+    const problems = await this.#page!.evaluate<string[]>("window.__kdm.problems()");
+    return problems.length === 0 ? [`no problems on ${this.#current.route} at ${this.#width}px`] : problems.map((problem) => `problem: ${problem}`);
+  }
+
+  async #look(handle: string | undefined): Promise<string[]> {
+    const element = this.#element(handle);
+    if (element === null) return this.#unknown(handle);
+    const box = await this.#page!.evaluate<{ x: number; y: number; width: number; height: number } | null>(`(() => { const node = window.__kdm.node(${JSON.stringify(handle)}); if (!node) return null; node.scrollIntoView({ block: "center" }); const b = node.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, width: b.width, height: b.height }; })()`);
+    if (box === null || box.width === 0) return [`cannot look at ${handle}: it is not shown`];
+    // Small on purpose: a picture costs tokens.
+    const scale = Math.min(1, 640 / box.width);
+    const shot = await this.#page!.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale } });
+    const file = join(this.#lookDirectory, `kadam-look-${handle!.replace(/[^A-Za-z0-9-]/g, "")}.png`);
+    writeFileSync(file, Buffer.from(String(shot.data), "base64"));
+    return [`saved ${Math.round(box.width * scale)} by ${Math.round(box.height * scale)}px picture of ${handle} to ${file}`];
+  }
+
+  /** Only the handles whose parent is not in the list too: `dialog`, not each thing in it. */
+  #outermost(handles: readonly string[]): string[] {
+    if (this.#current === null) return [...handles];
+    const map = pageHandles(this.#current);
+    const parents = new Map<string, string | null>();
+    const visit = (element: IrElement, parent: string | null): void => {
+      const handle = map.get(element.nodeId) ?? element.nodeId;
+      parents.set(handle, parent);
+      element.children.forEach((child) => visit(child, handle));
+    };
+    this.#current.elements.forEach((element) => visit(element, null));
+    const set = new Set(handles);
+    return handles.filter((handle) => {
+      for (let up = parents.get(handle) ?? null; up !== null; up = parents.get(up) ?? null) if (set.has(up)) return false;
+      return true;
+    });
+  }
+
+  /** What clicking it should do, from the source. */
+  #expected(element: IrElement): Expected | null {
+    if (element.action?.kind === "navigate") return { path: element.action.route };
+    if (element.action?.kind === "href" && element.action.href.startsWith("#")) return { path: `${this.#current!.route}${element.action.href}` };
+    const handlers = this.#current?.runtime?.handlers.filter((handler) => handler.nodeId === element.nodeId && handler.trigger === "click") ?? [];
+    const handles = this.#current === null ? new Map<string, string>() : pageHandles(this.#current);
+    for (const effect of handlers.flatMap((handler) => handler.effects)) {
+      if (effect.type === "open-dialog") return { dialog: handles.get(effect.target) ?? effect.target };
+      if (effect.type === "visibility" && effect.mode === "show") return { shown: handles.get(effect.target) ?? effect.target };
+      if (effect.type === "visibility" && effect.mode === "hide") return { hidden: handles.get(effect.target) ?? effect.target };
+    }
+    return null;
+  }
+
+  async #after(before: Observation, expected: Expected | null): Promise<string[]> {
+    await sleep(250);
+    // A new document (another page, or this one loaded again) needs the helpers again.
+    const fresh = await this.#page!.evaluate<boolean>("typeof window.__kdm === 'undefined'").catch(() => true);
+    if (fresh) await this.#ready();
+    return this.#describe(before, await this.#observe(), expected);
+  }
+
+  #describe(before: Observation, after: Observation, expected: Expected | null): string[] {
+    const lines: string[] = [];
+    if (after.path !== before.path) lines.push(`now at ${after.path}${this.#current !== null ? ` "${this.#current.title}"` : ""}`);
+    for (const dialog of after.dialogs) if (!before.dialogs.includes(dialog)) lines.push(`dialog ${dialog} opened`);
+    for (const dialog of before.dialogs) if (!after.dialogs.includes(dialog)) lines.push(`dialog ${dialog} closed`);
+    if (after.path === before.path) {
+      const shown = after.visible.filter((handle) => !before.visible.includes(handle));
+      const hidden = before.visible.filter((handle) => !after.visible.includes(handle));
+      if (shown.length > 0) lines.push(`shown: ${list(this.#outermost(shown))}`);
+      if (hidden.length > 0) lines.push(`hidden: ${list(this.#outermost(hidden))}`);
+      for (const [handle, value] of Object.entries(after.expanded)) if (before.expanded[handle] !== value) lines.push(`${handle} is ${value === "true" ? "open" : "closed"}`);
+      for (const [handle, value] of Object.entries(after.values)) if (before.values[handle] !== value) lines.push(`${handle} is now ${JSON.stringify(value)}`);
+    }
+    if (after.focus !== before.focus && after.focus !== null) lines.push(`focus on ${after.focus}`);
+    if (expected !== null) {
+      const met = (expected.path === undefined || after.path === expected.path || `${after.path}/` === expected.path)
+        && (expected.dialog === undefined || after.dialogs.includes(expected.dialog))
+        && (expected.shown === undefined || after.visible.includes(expected.shown))
+        && (expected.hidden === undefined || !after.visible.includes(expected.hidden));
+      const what = expected.path !== undefined ? `go to ${expected.path}` : expected.dialog !== undefined ? `open ${expected.dialog}` : expected.shown !== undefined ? `show ${expected.shown}` : `hide ${expected.hidden}`;
+      lines.push(met ? `as the source says (${what})` : `problem: the source says it should ${what}, but it did not`);
+    }
+    return lines.length === 0 ? ["nothing changed"] : lines;
+  }
+}
+
+function list(handles: readonly string[]): string {
+  return handles.length <= 8 ? handles.join(", ") : `${handles.slice(0, 8).join(", ")} and ${handles.length - 8} more`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** `type email "me@x.com"` into ["type", "email", "me@x.com"]. */
+export function splitCommand(line: string): string[] {
+  const out: string[] = [];
+  const pattern = /"((?:[^"\\]|\\.)*)"|(\S+)/g;
+  for (let match = pattern.exec(line); match !== null; match = pattern.exec(line)) {
+    out.push(match[1] !== undefined ? match[1].replace(/\\(.)/g, "$1") : match[2]!);
+  }
+  return out;
+}

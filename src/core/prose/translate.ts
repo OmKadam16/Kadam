@@ -1887,7 +1887,8 @@ export function rephrase(sentence: string): string[] | null {
     const inner = rephrase(m[1]!) ?? [m[1]!];
     return inner.map((line) => `on ${m![2]}, ${line}`);
   }
-  if ((m = /^on (phones|tablets|desktops), (.+)$/.exec(s)) !== null) {
+  // Any screen: `on wide screens, ...` (a kadam.json breakpoint), `on phones, ...`.
+  if ((m = /^on (phones|tablets|desktops|[a-z][a-z0-9-]* screens), (.+)$/.exec(s)) !== null) {
     const inner = rephrase(m[2]!);
     if (inner !== null) return inner.map((line) => `on ${m![1]}, ${line}`);
   }
@@ -2062,4 +2063,14 @@ function isDarkColor(value: string): boolean {
   const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
   const [r, g, b] = [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16) / 255);
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.25;
+}
+
+/** D-53: the words a paragraph page knows, for `kadam explain --agent`. */
+export function proseVocabulary(): { nouns: readonly string[]; sizes: readonly string[]; styles: readonly string[]; boxes: readonly string[] } {
+  return {
+    nouns: [...new Set(KIND_NOUNS.map(([noun]) => noun))],
+    sizes: [...SIZE_WORDS],
+    styles: Object.keys(STYLE_WORDS),
+    boxes: Object.keys(BOX_WORDS),
+  };
 }

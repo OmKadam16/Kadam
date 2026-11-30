@@ -2132,3 +2132,62 @@ real Safari users: field errors that never showed, no byte ranges for video,
 clicked buttons that never took focus (so dialogs could not give it back and
 Escape did not reach menus), and a one-thread Python server that stalled on
 Safari's spare connections.
+
+---
+
+### D-53 — Goal: the cheapest language for coding agents to build and check a site
+
+**Status:** Approved by the user on 2026-11-29 as a goal of the language.
+
+**Problem.** Coding agents already know HTML, CSS and Tailwind well. A new
+language wins only if it is much cheaper for an agent to use: fewer tokens to
+write a page, to understand it, to change it, and above all to check it.
+Today an agent checks a page by driving a browser with screenshots (about
+1,500 tokens each) and guessed coordinates.
+
+**Goal.** For the same site, an agent using Kadam spends a fraction of the
+tokens it would spend with HTML and Tailwind, measured over the whole loop:
+learn the language, build the page, make edits, and check the result in a
+browser. The first target is one third; the benchmark below decides.
+
+**How, in order.**
+1. **Measure.** A benchmark of realistic pages written in Kadam and in HTML
+   with Tailwind, counting tokens for writing, three typical edits, and
+   checking, with three ways of checking: screenshots, an accessibility tree,
+   and `kadam drive`.
+2. **Learn cheaply.** `kadam explain --agent` prints a short reference made for
+   agents (sentence patterns, kinds, defaults, how to check), generated from
+   the compiler so it never drifts.
+3. **Read less.** `kadam outline` shows a page's structure, names and what each
+   thing says or does in a few hundred tokens.
+4. **Drive by name, not by pixels.** `kadam drive` (a command and an MCP
+   server) opens pages in a hidden browser and lets an agent `click download`,
+   `type email "..."`, `hover card1`, answering in short text: what changed,
+   what was expected from the source, and any problem found. No screenshots,
+   no coordinates.
+5. **Problems as text.** Overflow, overlap, off-screen elements, contrast and
+   broken interactions are reported as sentences with fixes, so an agent
+   rarely needs to look.
+6. **Small looks.** When a picture is needed, one element at a small size.
+7. **Say less.** Better defaults, whole-site styles and fewer filler words;
+   never a cryptic shorthand, since plain English already tokenizes cheaply.
+8. **Right the first time.** Short errors with fixes, and common phrasings
+   accepted, since a retry costs more than the words saved.
+
+**Not included.** A shorthand dialect; a model inside the compiler (D-01 and
+the deterministic rule stand).
+
+**Started 2026-11-29.** `kadam explain --agent` (about 2,000 tokens),
+`kadam outline` (Fernwood in 1.5 KB) and `kadam drive` (a hidden Chrome over
+the DevTools protocol with Node's own WebSocket, so still no dependencies) are
+in.
+
+**First benchmark 2026-11-30** (`bench/RESULTS.md`, estimated tokens): over
+the whole loop (learn, write, read, three edits, six browser steps) Kadam
+costs 27% (a dashboard) and 30% (a marketing page) of HTML with Tailwind
+checked with screenshots, and 54% and 42% of Tailwind checked with an
+accessibility tree. Checking costs about 150 tokens with `kadam drive`,
+against 2,300 to 4,000 with an accessibility tree and 8,550 with screenshots.
+Learning was half of Kadam's cost, so the reference is now a core of about
+900 tokens plus topics read on demand. Next: exact counts with Anthropic's
+counter, more pages, retries, and an MCP server so agents call drive as a tool.

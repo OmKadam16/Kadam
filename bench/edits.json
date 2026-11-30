@@ -1,0 +1,134 @@
+{
+  "dashboard": [
+    {
+      "name": "rename the page heading",
+      "paragraphs": [
+        {
+          "file": "pages/overview.kdm",
+          "old": "A big heading says \"This week\".",
+          "new": "A big heading says \"This month\"."
+        }
+      ],
+      "blocks": [
+        {
+          "file": "pages/overview.kdm",
+          "old": "the text says \"This week\"",
+          "new": "the text says \"This month\""
+        }
+      ],
+      "tailwind": [
+        {
+          "file": "index.html",
+          "old": ">This week</h1>",
+          "new": ">This month</h1>"
+        }
+      ]
+    },
+    {
+      "name": "add a fifth number",
+      "paragraphs": [
+        {
+          "file": "pages/overview.kdm",
+          "old": "        A StatCard with the label \"Churn\" and the value \"1.9%\".\n",
+          "new": "        A StatCard with the label \"Churn\" and the value \"1.9%\".\n        A StatCard with the label \"Active now\" and the value \"312\".\n"
+        }
+      ],
+      "blocks": [
+        {
+          "file": "pages/overview.kdm",
+          "old": "                    the text says \"1.9%\"\n                    the text is 28px\n                    the text is bold\n                }\n            }\n",
+          "new": "                    the text says \"1.9%\"\n                    the text is 28px\n                    the text is bold\n                }\n            }\n            activeCard {\n                a card\n                it has 20px padding\n                it has 4px gap between children\n                activeLabel {\n                    a paragraph\n                    the text says \"Active now\"\n                    the text is #64748B\n                }\n                activeValue {\n                    a paragraph\n                    the text says \"312\"\n                    the text is 28px\n                    the text is bold\n                }\n            }\n"
+        }
+      ],
+      "tailwind": [
+        {
+          "file": "index.html",
+          "old": "        <p class=\"text-[28px] font-bold\">1.9%</p>\n      </div>\n",
+          "new": "        <p class=\"text-[28px] font-bold\">1.9%</p>\n      </div>\n      <div class=\"flex flex-col gap-1 rounded-xl bg-white p-5 shadow-sm\">\n        <p class=\"text-slate-500\">Active now</p>\n        <p class=\"text-[28px] font-bold\">312</p>\n      </div>\n"
+        }
+      ]
+    },
+    {
+      "name": "make the Help button a green pill",
+      "paragraphs": [
+        {
+          "file": "pages/overview.kdm",
+          "old": "A button says \"Help\".",
+          "new": "A #16A34A pill button says \"Help\"."
+        }
+      ],
+      "blocks": [
+        {
+          "file": "pages/overview.kdm",
+          "old": "        the text says \"Help\"\n",
+          "new": "        the text says \"Help\"\n        has a #16A34A background\n        has fully rounded corners\n"
+        }
+      ],
+      "tailwind": [
+        {
+          "file": "index.html",
+          "old": "class=\"fixed bottom-6 right-6 z-20 rounded-lg bg-blue-600",
+          "new": "class=\"fixed bottom-6 right-6 z-20 rounded-full bg-[#16A34A]"
+        }
+      ]
+    }
+  ],
+  "fernwood": [
+    {
+      "name": "add a seventh trip",
+      "paragraphs": [
+        {
+          "file": "data/trips.json",
+          "old": "\"picture\": \"assets/morocco.svg\", \"days\": \"12 days\" }\n",
+          "new": "\"picture\": \"assets/morocco.svg\", \"days\": \"12 days\" },\n  { \"place\": \"Nepal\", \"title\": \"Tea houses of the Annapurna\", \"summary\": \"Prayer flags, rice terraces and the highest peaks on Earth.\", \"picture\": \"assets/norway.svg\", \"days\": \"14 days\" }\n"
+        }
+      ],
+      "tailwind": [
+        {
+          "file": "index.html",
+          "old": "picture: \"assets/morocco.svg\", days: \"12 days\" },\n",
+          "new": "picture: \"assets/morocco.svg\", days: \"12 days\" },\n      { place: \"Nepal\", title: \"Tea houses of the Annapurna\", summary: \"Prayer flags, rice terraces and the highest peaks on Earth.\", picture: \"assets/norway.svg\", days: \"14 days\" },\n"
+        }
+      ]
+    },
+    {
+      "name": "change the heading font to Playfair Display",
+      "paragraphs": [
+        {
+          "file": "pages/home.kdm",
+          "old": "The heading font is Fraunces.",
+          "new": "The heading font is Playfair Display."
+        }
+      ],
+      "tailwind": [
+        {
+          "file": "index.html",
+          "old": "family=Fraunces:ital,wght@0,400;0,600;0,700;1,400",
+          "new": "family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:wght@400;600;700"
+        },
+        {
+          "file": "index.html",
+          "old": "h1, h2, h3 { font-family: Fraunces, serif; }",
+          "new": "h1, h2, h3 { font-family: \"Playfair Display\", serif; }"
+        }
+      ]
+    },
+    {
+      "name": "cards lift on hover instead of growing",
+      "paragraphs": [
+        {
+          "file": "pages/home.kdm",
+          "old": "When hovered, it gets bigger.",
+          "new": "When hovered, it lifts."
+        }
+      ],
+      "tailwind": [
+        {
+          "file": "index.html",
+          "old": "hover:scale-105",
+          "new": "hover:-translate-y-1"
+        }
+      ]
+    }
+  ]
+}

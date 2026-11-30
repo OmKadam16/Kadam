@@ -1,0 +1,56 @@
+kadam 0.4
+
+The page is called "Overview".
+The page description says "Team analytics overview."
+The page background is #F1F5F9.
+
+Top bar, a header:
+    It sticks to the top. The layer is 10. The background is white.
+    It has 12px padding on the top and bottom and 24px padding on the left and right.
+    Nav bar:
+        It spreads its children apart. It has no background.
+        A small heading says "Pulse".
+        A link says "Settings". It opens "https://example.com/settings" in a new tab.
+
+Invite dialog, a dialog:
+    It is 420px wide.
+    A heading says "Invite a teammate".
+    Text says "They get an email with a link to join this workspace."
+    An input labelled "Email address". It accepts email addresses.
+    Side by side with 12px gap:
+        A button says "Send invite". When clicked, close the dialog.
+        A #E2E8F0 button with #0F172A text says "Cancel". When clicked, close the dialog.
+
+Workspace:
+    It is at most 1600px wide. It has 24px padding. It has 24px gap between children.
+    A big heading says "This week". The text is between 2.25rem and 3rem.
+    Stats section, in columns at least 200px wide with 16px gap:
+        On wide screens, its children are in 4 columns.
+        A heading says "Key numbers". It spans all columns.
+        A StatCard with the label "Visitors" and the value "12,480".
+        A StatCard with the label "Sign-ups" and the value "842".
+        A StatCard with the label "Revenue" and the value "$9,310".
+        A StatCard with the label "Churn" and the value "1.9%".
+    In 3 columns with 24px gap:
+        Chart card, a card:
+            It spans 2 columns. It has 20px padding. It has 12px gap between children.
+            A heading says "Visitors by day".
+            A chart of visitors rising from Monday to Saturday shows "assets/chart.svg". It keeps a 16 by 9 shape. It fits inside its box.
+        Team card, a card:
+            It hides overflow.
+            The team photo shows "assets/team.svg". It is decorative. It keeps a 4 by 3 shape. It fills its box.
+            Team body:
+                It has 20px padding. It has 8px gap between children.
+                A heading says "Your team".
+                Side by side with 8px gap:
+                    Text says "6 people". It grows to fill the space.
+                    A button says "Invite". It does not shrink. When clicked, it opens the invite dialog.
+    Activity section:
+        It has 12px gap between children.
+        A heading says "Recent activity".
+        Activity log:
+            It is at most 240px tall. It scrolls vertically. The background is white. It has 12px rounded corners. It has 16px padding. It has 12px gap between children.
+            For each entry in log:
+                Text says "{the line of the entry}".
+
+A button says "Help". It is pinned 24px from the bottom right. The layer is 20. It opens "https://example.com/help" in a new tab.

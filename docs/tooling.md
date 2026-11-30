@@ -94,6 +94,56 @@ Maintainers refresh the catalog and the built-in families (listed in
 `library/fonts/built-in.txt`) with `node scripts/bundle-fonts.mjs` after
 `npm run build`.
 
+## For coding agents (D-53)
+
+Three commands keep an agent's token use low.
+
+**`kadam explain --agent`** prints a reference made for agents, about 900
+tokens (the full spec is about 35,000): how a page is written, every noun and
+describing word, components, fonts and the check-and-fix loop.
+`kadam explain --agent layout` (or page, style, motion, content, forms,
+behaviour) prints every sentence of one topic, so an agent reads only what the
+page needs. It is generated from the compiler, so it never drifts.
+
+**The token benchmark** (`node bench/run.mjs`, results in `bench/RESULTS.md`)
+compares the whole loop against HTML with Tailwind on the same pages.
+
+**`kadam outline [path] [--page /route]`** prints each page's structure in a
+few hundred tokens: every element's handle, kind, what it says and what it
+does. Repeated things from a data list are folded into one line.
+
+```text
+/ "Overview"
+  workspace box
+    teamRow box
+      inviteButton button "Invite" (on click: open inviteDialog)
+```
+
+**`kadam drive [path] --do "..."`** builds the site in memory, opens it in a
+hidden Chrome (or Chromium, Edge or Brave; `KADAM_CHROME` picks one), and
+runs commands by handle, answering in short text instead of screenshots:
+
+```text
+> click inviteButton
+  dialog inviteDialog opened
+  focus on inviteEmail
+  as the source says (open inviteDialog)
+```
+
+| Command | What it does |
+| --- | --- |
+| `open /route` | loads a page and reports any problems (`outline` prints its structure) |
+| `click x`, `hover x`, `type x "words"`, `press Escape` | acts on an element by handle; reports what changed, and whether a click did what the source says |
+| `width 390`, `back` | changes the window width, or goes back |
+| `check` | problems as text: sideways scrolling, crowded or covered controls, controls off the screen, pictures that did not load |
+| `outline` | the outline of the page that is open |
+| `look x` | saves a small picture of one element, for when a picture is really needed |
+
+Commands come from `--do` (separated by `;`), from `--script file`, or one per
+line on standard input. Drive never follows a link to another site, and it runs
+with reduced motion so every step settles at once. It exits with 1 when any
+step reports a problem or cannot be done.
+
 ## Browser tests
 
 `npm run test:browser` runs the browser suite in Chrome; `npm run test:safari`

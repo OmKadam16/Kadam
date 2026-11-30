@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fernwood</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat&family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ["Inter", "sans-serif"], serif: ["Fraunces", "serif"], hand: ["Caveat", "cursive"], mono: ["JetBrains Mono", "monospace"] },
+          colors: { paper: "#FBF7F0", ink: "#2B2420", fern: "#2F4A3A", sand: "#F3EBDD", peach: "#F4C9A0", clay: "#9C5F4B" },
+          keyframes: { fade: { from: { opacity: "0", transform: "translateY(12px)" }, to: { opacity: "1", transform: "none" } } },
+          animation: { fade: "fade 500ms ease-out both" },
+        },
+      },
+    };
+  </script>
+  <style>
+    h1, h2, h3 { font-family: Fraunces, serif; }
+    .word { display: inline-block; animation: fade 500ms ease-out both; }
+    .shine { position: relative; overflow: hidden; }
+    .shine::before { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 30%, rgb(255 255 255 / .35) 50%, transparent 70%); transform: translateX(-100%); transition: transform 600ms ease-out; }
+    .shine:hover::before { transform: translateX(100%); }
+    .fill { position: relative; overflow: hidden; isolation: isolate; }
+    .fill::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #F4C9A0; transform: scaleX(0); transform-origin: left; transition: transform 300ms ease-out; }
+    .fill:hover::before { transform: scaleX(1); }
+    .glow { position: relative; }
+    .glow::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 200ms; background: radial-gradient(180px at var(--x, 50%) var(--y, 50%), rgb(244 201 160 / .45), transparent 70%); }
+    .glow:hover::after { opacity: 1; }
+    .ripple { position: relative; overflow: hidden; }
+    .ripple span { position: absolute; border-radius: 9999px; background: rgb(255 255 255 / .4); transform: scale(0); animation: ripple 600ms ease-out; pointer-events: none; }
+    @keyframes ripple { to { transform: scale(2.5); opacity: 0; } }
+    @keyframes fade { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity 600ms, transform 600ms; }
+    .reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body class="animate-fade bg-paper font-sans text-ink">
+  <nav class="sticky top-0 z-10 flex flex-wrap items-center gap-6 bg-paper px-10 py-4">
+    <img src="assets/mark.svg" alt="Fernwood mark" class="w-8">
+    <span class="font-serif text-xl font-bold">Fernwood</span>
+    <a href="/" class="text-fern no-underline">Journeys</a>
+    <a href="/" class="text-fern no-underline">Journal</a>
+    <a href="/" class="text-fern no-underline">About</a>
+    <button type="button" class="shine ml-auto rounded-full bg-fern px-4 py-2 text-sm font-semibold text-white">Plan a trip</button>
+  </nav>
+
+  <section class="flex flex-col items-center gap-4 bg-cover bg-center px-6 py-40 text-center" style="background-image: url(assets/hero.svg)">
+    <p class="font-hand text-[28px] text-[#FFF3E0]">est. 2019</p>
+    <h1 id="hero-title" class="max-w-[18ch] text-5xl font-bold text-white md:text-[64px] md:leading-tight">Slow journeys to the edges of the map</h1>
+    <p class="max-w-[48ch] text-xl text-white">Small groups, local guides and the time to actually see a place.</p>
+    <a href="#journeys" class="fill mt-8 rounded-full bg-white px-8 py-4 text-lg font-semibold text-fern shadow-sm">See the journeys</a>
+  </section>
+
+  <section id="journeys" aria-labelledby="journeys-title" class="px-10 py-24">
+    <h2 id="journeys-title" class="text-center text-3xl font-bold">This season's journeys</h2>
+    <p class="text-center text-gray-500">Six trips, each led by someone who grew up there.</p>
+    <div id="trips" class="mt-10 grid grid-cols-1 items-stretch gap-7 md:grid-cols-2 lg:grid-cols-3"></div>
+    <template id="trip">
+      <article class="animate-fade flex flex-col overflow-hidden rounded-2xl bg-white shadow-md transition-transform duration-150 hover:scale-105">
+        <img alt="" loading="lazy" class="w-full">
+        <div class="flex flex-col gap-2 p-5">
+          <p data-place class="text-sm uppercase text-clay"></p>
+          <h3 data-title class="text-xl font-semibold"></h3>
+          <p data-summary class="text-gray-500"></p>
+          <p data-days class="font-mono text-sm"></p>
+        </div>
+      </article>
+    </template>
+  </section>
+
+  <section class="bg-fern px-10 py-[72px] text-white">
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+      <div><p class="font-serif text-[44px] font-bold">42</p><p class="text-sm text-[#D8E6DD]">countries</p></div>
+      <div><p class="font-serif text-[44px] font-bold">1,800</p><p class="text-sm text-[#D8E6DD]">travellers</p></div>
+      <div><p class="font-serif text-[44px] font-bold">12</p><p class="text-sm text-[#D8E6DD]">max group size</p></div>
+      <div><p class="font-serif text-[44px] font-bold">4.9</p><p class="text-sm text-[#D8E6DD]">average rating</p></div>
+    </div>
+  </section>
+
+  <section class="reveal flex flex-col items-center px-6 py-24 text-center">
+    <img src="assets/avatar.svg" alt="Picture of Maya" class="aspect-square w-[88px] rounded-full object-cover">
+    <blockquote class="max-w-[720px] font-serif text-[28px] italic">“We came for the mountains and stayed for the people. Every evening ended at someone's kitchen table.”</blockquote>
+    <p class="text-gray-500">Maya, Patagonia 2025</p>
+  </section>
+
+  <section id="letters" aria-labelledby="letters-title" class="glow flex flex-col items-center bg-sand px-6 py-20 text-center">
+    <h2 id="letters-title" class="text-3xl font-bold">Letters from the road</h2>
+    <p class="text-[#5C5049]">One email a month. No spam, just stories and new trips.</p>
+    <form class="mt-2 flex flex-wrap items-end gap-3">
+      <div class="flex min-w-48 grow flex-col items-start gap-2">
+        <label for="email" class="text-sm font-medium">Email address</label>
+        <input id="email" type="email" name="email" class="h-11 w-full rounded-lg border border-neutral-300 bg-white px-3">
+      </div>
+      <button type="button" class="ripple rounded-lg bg-fern px-5 py-2.5 font-semibold text-white">Subscribe</button>
+    </form>
+  </section>
+
+  <footer class="p-10 text-center text-sm text-gray-500">© 2026 Fernwood Journeys. Made with Kadam.</footer>
+
+  <script>
+    const trips = [
+      { place: "Iceland", title: "Ring Road in ten days", summary: "Black sand, blue ice and a hot spring at every turn.", picture: "assets/iceland.svg", days: "10 days" },
+      { place: "Kyoto", title: "Temples before breakfast", summary: "Quiet mornings in the old capital, before the crowds.", picture: "assets/kyoto.svg", days: "6 days" },
+      { place: "Atacama", title: "The driest sky on Earth", summary: "Salt flats by day and more stars than you can count by night.", picture: "assets/atacama.svg", days: "8 days" },
+      { place: "Norway", title: "Fjords by slow boat", summary: "Waterfalls, wooden villages and long summer light.", picture: "assets/norway.svg", days: "9 days" },
+      { place: "Patagonia", title: "Walking the W", summary: "Granite towers, glaciers and wind that never stops.", picture: "assets/patagonia.svg", days: "7 days" },
+      { place: "Morocco", title: "From Fes to the dunes", summary: "Spice markets, mountain passes and a night in the Sahara.", picture: "assets/morocco.svg", days: "12 days" },
+    ];
+    const list = document.getElementById("trips");
+    const template = document.getElementById("trip");
+    trips.forEach((trip, index) => {
+      const card = template.content.firstElementChild.cloneNode(true);
+      card.style.animationDelay = `${index * 100}ms`;
+      card.querySelector("img").src = trip.picture;
+      for (const key of ["place", "title", "summary", "days"]) card.querySelector(`[data-${key}]`).textContent = trip[key];
+      list.append(card);
+    });
+
+    const title = document.getElementById("hero-title");
+    title.setAttribute("aria-label", title.textContent);
+    title.innerHTML = title.textContent.split(" ").map((word, index) => `<span class="word" aria-hidden="true" style="animation-delay:${index * 80}ms">${word}</span>`).join(" ");
+
+    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => entry.isIntersecting && entry.target.classList.add("in")));
+    document.querySelectorAll(".reveal").forEach((node) => observer.observe(node));
+
+    const letters = document.getElementById("letters");
+    letters.addEventListener("pointermove", (event) => {
+      const box = letters.getBoundingClientRect();
+      letters.style.setProperty("--x", `${event.clientX - box.left}px`);
+      letters.style.setProperty("--y", `${event.clientY - box.top}px`);
+    });
+
+    document.querySelectorAll(".ripple").forEach((button) => button.addEventListener("click", (event) => {
+      const box = button.getBoundingClientRect();
+      const size = Math.max(box.width, box.height);
+      const span = document.createElement("span");
+      span.style.cssText = `width:${size}px;height:${size}px;left:${event.clientX - box.left - size / 2}px;top:${event.clientY - box.top - size / 2}px`;
+      button.append(span);
+      span.addEventListener("animationend", () => span.remove());
+    }));
+  </script>
+</body>
+</html>

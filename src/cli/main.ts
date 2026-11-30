@@ -26,6 +26,8 @@ import { runExplainCommand } from "./explain-command.js";
 import { runEjectCommand } from "./library-command.js";
 import { runFixCommand } from "./fix-command.js";
 import { runFontsCommand } from "./fonts-command.js";
+import { runOutlineCommand } from "./outline-command.js";
+import { runDriveCommand } from "./drive-command.js";
 import { compileWebComponents } from "../compiler/web-components.js";
 import { compileProject } from "../compiler/project.js";
 import { formatDiagnostics } from "../core/diagnostics/format.js";
@@ -110,6 +112,12 @@ if (first === "fix") {
   process.exit(await runFixCommand(args.slice(1)));
 }
 
+if (first === "drive") {
+  process.exit(await runDriveCommand(args.slice(1)));
+}
+if (first === "outline") {
+  process.exit(runOutlineCommand(args.slice(1)));
+}
 if (first === "fonts") {
   process.exit(await runFontsCommand(args.slice(1)));
 }
@@ -626,6 +634,11 @@ Commands:
                                        every code (--library lists the components;
                                        --blocks page.kdm prints a kadam 0.4 page as blocks)
   eject <Component...> [-p <dir>]     Copy a library component into the project to change it
+  drive [path] [--do "open /; click x"] Drive the site in a hidden Chrome by element name,
+       [--width 390] [--script file]   answering in short text: what changed, what the
+                                       source expected, and problems (D-53)
+  outline [path] [--page /route]      Each page's structure, names and actions in a few
+                                       hundred tokens, for coding agents (D-53)
   fonts list|info|add <Family>        See the 2,000+ free fonts (150 are built in), or
                                        download one into fonts/ (the only command that
                                        uses the network; builds never do)

@@ -1,0 +1,88 @@
+// D-53: a short reference made for coding agents, printed by
+// `kadam explain --agent` (the core) and `kadam explain --agent <topic>`.
+// Everything comes from the compiler's own tables, so it cannot describe a
+// sentence that does not exist. The core is small on purpose: learning is the
+// biggest cost an agent pays for a new language, so topics are read only when
+// the page needs them.
+
+import { STATEMENT_TEMPLATES } from "../core/parser/registry.js";
+import { PROSE_SENTENCES, proseVocabulary } from "../core/prose/translate.js";
+import { libraryComponentNames } from "../compiler/project.js";
+import { builtInFonts } from "../fonts/catalog.js";
+
+const TOPIC_OF: Readonly<Record<string, string>> = {
+  "page-background": "page", "page-text": "page", "page-font": "page", "heading-font": "page", "page-metadata": "page", "page-motion": "page",
+  "auto-dark": "page", "color-token": "page", "smooth-scroll": "page",
+  "layout-direction": "layout", "layout-gap": "layout", "layout-align": "layout", "percent-size": "layout", "size-limit": "layout",
+  "content-width": "layout", "self-center": "layout", "aspect-ratio": "layout", "flex-rule": "layout", "child-rule": "layout", grid: "layout",
+  "column-span": "layout", sticky: "layout", position: "layout", overflow: "layout", masonry: "layout", snap: "layout", "size-state": "layout", spacing: "layout",
+  motion: "motion", hover: "motion", "scroll-entrance": "motion", loop: "motion", stagger: "motion", "cursor-effect": "motion", "hover-effect": "motion",
+  "press-effect": "motion", "scroll-motion": "motion", "text-effect": "motion", highlight: "motion", "scroll-effect": "motion", state: "motion", "change-time": "motion",
+  text: "content", "image-source": "content", "image-description": "content", "document-source": "content", caption: "content", "quote-source": "content",
+  tooltip: "content", "media-source": "content", captions: "content", poster: "content", "no-speech": "content", "background-play": "content",
+  "named-icon": "content", lightbox: "content", embed: "content", "image-fit": "content", "image-focus": "content", loading: "content", "text-span": "content",
+  "field-label": "forms", "field-placeholder": "forms", "field-type": "forms", "f1-field-type": "forms", options: "forms", "f1-state": "forms",
+  "form-action": "forms", submit: "forms", "form-state": "forms", "field-error": "forms", "progress-value": "forms", range: "forms",
+  "placeholder-color": "forms", summary: "forms", "starts-open": "forms",
+  click: "behaviour", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
+  "visibility-binding": "behaviour", "starts-hidden": "behaviour", "data-load": "behaviour", "data-shape": "behaviour", "data-state": "behaviour",
+  external: "behaviour", "raw-css": "behaviour", "stylesheet-class": "behaviour",
+};
+
+export const AGENT_TOPICS: readonly string[] = ["page", "layout", "style", "motion", "content", "forms", "behaviour"];
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Every sentence example of one topic, several to a line (a line costs tokens of its own). */
+export function agentTopic(topic: string): string | null {
+  if (!AGENT_TOPICS.includes(topic)) return null;
+  const examples = STATEMENT_TEMPLATES
+    .filter((template) => template.id !== "kind" && (TOPIC_OF[template.id] ?? "style") === topic)
+    .flatMap((template) => (template.examples ?? []).slice(0, 3).map((example) => `${capital(example)}.`));
+  const lines: string[] = [`# Kadam: ${topic} sentences (each describes the last thing named; in blocks, lower case without the full stop)`];
+  for (let at = 0; at < examples.length; at += 6) lines.push(examples.slice(at, at + 6).join(" · "));
+  return `${lines.join("\n")}\n`;
+}
+
+/** The core: enough to write a page; the topics hold every sentence. */
+export function agentReference(): string {
+  const vocabulary = proseVocabulary();
+  return [
+    "# Kadam for coding agents",
+    "Kadam compiles precise English to a static site. It never guesses: an unknown sentence is an error with numbered fixes.",
+    "Files: pages/home.kdm is /, pages/about.kdm is /about; components.kdm; data/*.json lists; fonts/; kadam.json optional.",
+    "",
+    "## A page",
+    "First line `kadam 0.4`. Write top to bottom; order is layout. A sentence that names a thing makes it; sentences starting It/Its/The describe the last thing named. A line ending in `:` is a section; indent what is in it (4 spaces).",
+    "```",
+    "kadam 0.4",
+    "The page font is Inter.",
+    "Hero section, centered:",
+    '    A big heading says "Ship faster". It appears word by word.',
+    "    After that, a 24px gap.",
+    '    A big black pill button called start says "Get started". It goes to page "Pricing".',
+    "In 3 columns with 24px gap:",
+    "    For each plan in plans:",
+    "        A card:",
+    '            A small heading says "{the name of the plan}". The text is bold.',
+    "```",
+    "",
+    "## Making things",
+    ...PROSE_SENTENCES.slice(0, 11).map((entry) => `${entry.text}  (${entry.detail.toLowerCase()})`),
+    `Nouns: ${vocabulary.nouns.join(", ")}.`,
+    `Describing words, any order: ${vocabulary.sizes.join("/")}; ${vocabulary.styles.join("/")}; ${vocabulary.boxes.join("/")}; colour names or #hex; 18px is the text size. \`called x\` names a thing.`,
+    "Sections: Nav bar: · Footer: · Side by side with 12px gap: · In 3 columns: · Stacked: · Hero section, centered: · Facts, a definition list:",
+    "",
+    "## Components",
+    'components.kdm: `A Feature is a card with a ___ title and a ___ description.` Use: `A Feature with the title "Fast" and the description "...".` Change one: `A Feature, but blue, with ...`.',
+    `Library (kadam.json "components": [{"library": "kadam", "use": [...]}]): ${libraryComponentNames().join(", ")}.`,
+    `Fonts: ${builtInFonts().size} built in by name (The page font is Lora.); others: kadam fonts add "Name".`,
+    "",
+    "## Every sentence, by topic",
+    `kadam explain --agent ${AGENT_TOPICS.join("|")}`,
+    "",
+    "## The loop",
+    "kadam check: errors with fixes; kadam fix --first applies fix 1. kadam outline: the page's names and actions.",
+    'kadam drive --do "click start; type email \\"a@b.c\\"; width 390; check": acts by name, says what changed and any problem. No screenshots needed.',
+  ].join("\n") + "\n";
+}

@@ -6,6 +6,7 @@ import { parseText } from "../core/parser/parser.js";
 import { isProseSource, translateProseComponents } from "../core/prose/translate.js";
 import { SourceFile } from "../core/source/source-file.js";
 import { libraryComponentNames, projectProseComponents } from "../compiler/project.js";
+import { AGENT_TOPICS, agentReference, agentTopic } from "./agent-reference.js";
 import { describeLibraryComponent, isLibraryComponent, printLibraryComponent, printLibraryList } from "./library-command.js";
 
 /**
@@ -47,6 +48,21 @@ export function runExplainCommand(args: readonly string[]): number {
     const proseComponents = existsSync(join(root, "kadam.json")) || existsSync(join(root, "pages")) ? projectProseComponents(root) : undefined;
     const parsed = parseText(path, text, { validate: false, allowComponentKinds: true, ...(proseComponents === undefined ? {} : { proseComponents }) });
     process.stdout.write(parsed.prose?.text ?? "");
+    return 0;
+  }
+  // D-53: `kadam explain --agent` prints the short reference for coding agents.
+  if (args.includes("--agent")) {
+    const topic = args[args.indexOf("--agent") + 1];
+    if (topic === undefined || topic.startsWith("-")) {
+      process.stdout.write(agentReference());
+      return 0;
+    }
+    const text = agentTopic(topic);
+    if (text === null) {
+      console.error(`kadam explain: no topic ${JSON.stringify(topic)}; topics: ${AGENT_TOPICS.join(", ")}`);
+      return 2;
+    }
+    process.stdout.write(text);
     return 0;
   }
   // D-46: `kadam explain --library` lists the standard components.

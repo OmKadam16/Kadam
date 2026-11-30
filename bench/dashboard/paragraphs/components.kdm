@@ -1,0 +1,5 @@
+kadam 0.4
+
+A StatCard is a card with a ___ label and a ___ value.
+It has 20px padding. It has 4px gap between children.
+The label is #64748B. The value is 28px. The value is bold.

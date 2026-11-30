@@ -42,6 +42,15 @@ The language is deliberately **not** a prompt interface:
 - The compiler performs no network access and contains no model.
 - The same source and compiler version always produce byte-identical output.
 
+## Built for coding agents
+
+Kadam's advantage over HTML and CSS, which agents already know, is cost: the
+goal (D-53) is that an agent spends a fraction of the tokens to build a site,
+change it and check it. Builds are deterministic and every element has a name
+from its source, so an agent can drive a page by name (`kadam drive`), read its
+outline (`kadam outline`), and get problems as text with fixes instead of
+taking screenshots. `kadam explain --agent` prints a short reference for agents.
+
 ## Product direction
 
 Kadam is moving from a frontend-only compiler to a general-purpose language
