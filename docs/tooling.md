@@ -144,6 +144,37 @@ line on standard input. Drive never follows a link to another site, and it runs
 with reduced motion so every step settles at once. It exits with 1 when any
 step reports a problem or cannot be done.
 
+### `kadam mcp`: the tools inside the agent
+
+`kadam mcp [project]` serves the same tools over MCP (stdio), so an agent calls
+them directly instead of running commands. The six tool definitions together
+are under 2,000 characters (a client sends them with every request).
+
+| Tool | What it does |
+| --- | --- |
+| `kadam_reference` | the agent reference; with `topic`, every sentence of one topic |
+| `kadam_check` | errors and warnings with fixes, one line each |
+| `kadam_fix` | applies fix 1 of every fixable problem and says what changed |
+| `kadam_outline` | handles, kinds, words and actions of each page |
+| `kadam_drive` | drive steps (`click x; type y "..."; check`); one browser for the whole session, rebuilt only when files change |
+| `kadam_look` | a small picture of one element, returned as an image |
+
+Add it to Claude Code from the project folder:
+
+```bash
+claude mcp add kadam -- node /path/to/Kadam/dist/cli/main.js mcp
+```
+
+Or to Codex, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.kadam]
+command = "node"
+args = ["/path/to/Kadam/dist/cli/main.js", "mcp"]
+```
+
+Once Kadam is published to npm, `npx kadam mcp` replaces the path.
+
 ## Browser tests
 
 `npm run test:browser` runs the browser suite in Chrome; `npm run test:safari`

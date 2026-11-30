@@ -1264,10 +1264,23 @@ class Translator {
           return null;
         }
       }
+      // A misspelt component name (`A NavLnk says "About"`): offer the components it is close to.
+      const components = [...(this.#options.components?.keys() ?? [])];
+      for (const word of tokens) {
+        if (word.quoted || !/^[A-Z][A-Za-z0-9]{2,}$/.test(word.text)) continue;
+        const near = components.filter((name) => editDistance(word.text.toLowerCase(), name.toLowerCase()) <= Math.max(1, Math.floor(name.length / 4)));
+        if (near.length > 0) {
+          const unique = near.slice(0, 3);
+          this.#error("KDM2001", `I don't know "${word.text}" in: ${text}`, this.#span(word.start, word.end), `did you mean the component ${unique.join(" or ")}?`,
+            unique.map((name) => ({ label: text.replace(word.text, name), span: this.#span(word.start, word.end), text: name })));
+          return null;
+        }
+      }
       const near = closestMatches(text, sentenceSuggestions(), 3);
+      // A suggestion with "..." in it would throw the author's words away: it is a hint, never a fix.
       this.#error("KDM2001", `I don't know what to make from: ${text}`, span,
         `a sentence that makes something names it, for example: A button says "Go". ${near.length > 0 ? `Close sentences: ${near.join(" | ")}` : ""}`.trim(),
-        near.map((label) => ({ label, span, text: label })));
+        near.filter((label) => !label.includes("...")).map((label) => ({ label, span, text: label })));
       return null;
     }
     let kind = found.kind;

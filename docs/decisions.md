@@ -2191,3 +2191,8 @@ against 2,300 to 4,000 with an accessibility tree and 8,550 with screenshots.
 Learning was half of Kadam's cost, so the reference is now a core of about
 900 tokens plus topics read on demand. Next: exact counts with Anthropic's
 counter, more pages, retries, and an MCP server so agents call drive as a tool.
+
+**MCP server 2026-11-30.** `kadam mcp` serves reference, check, fix, outline,
+drive and look over stdio, written with Node's own modules. One browser stays
+open for the session and the site is rebuilt only when its files change; the
+tool definitions are under 2,000 characters.

@@ -28,6 +28,7 @@ import { runFixCommand } from "./fix-command.js";
 import { runFontsCommand } from "./fonts-command.js";
 import { runOutlineCommand } from "./outline-command.js";
 import { runDriveCommand } from "./drive-command.js";
+import { serveMcp } from "../mcp/server.js";
 import { compileWebComponents } from "../compiler/web-components.js";
 import { compileProject } from "../compiler/project.js";
 import { formatDiagnostics } from "../core/diagnostics/format.js";
@@ -112,6 +113,10 @@ if (first === "fix") {
   process.exit(await runFixCommand(args.slice(1)));
 }
 
+if (first === "mcp") {
+  await serveMcp(resolve(args[1] ?? "."));
+  process.exit(0);
+}
 if (first === "drive") {
   process.exit(await runDriveCommand(args.slice(1)));
 }
@@ -634,6 +639,8 @@ Commands:
                                        every code (--library lists the components;
                                        --blocks page.kdm prints a kadam 0.4 page as blocks)
   eject <Component...> [-p <dir>]     Copy a library component into the project to change it
+  mcp [path]                          Serve Kadam's agent tools over MCP (stdio): reference,
+                                       check, fix, outline, drive and look (D-53)
   drive [path] [--do "open /; click x"] Drive the site in a hidden Chrome by element name,
        [--width 390] [--script file]   answering in short text: what changed, what the
                                        source expected, and problems (D-53)

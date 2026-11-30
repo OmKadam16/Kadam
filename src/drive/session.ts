@@ -120,8 +120,8 @@ window.__kdm = {
 `;
 
 export class DriveSession {
-  readonly #pages: readonly PageIR[];
-  readonly #files: ReadonlyMap<string, string | Uint8Array>;
+  #pages: readonly PageIR[];
+  #files: ReadonlyMap<string, string | Uint8Array>;
   #server: Server | null = null;
   #origin = "";
   #chrome: HiddenChrome | null = null;
@@ -155,6 +155,38 @@ export class DriveSession {
     await this.#page.send("Page.enable");
     await this.#page.send("Runtime.enable");
     await this.#setWidth(this.#width);
+  }
+
+  /** D-53: a new build of the same site; the open page is loaded again. Returns what to say. */
+  async update(pages: readonly PageIR[], files: readonly OutputFile[]): Promise<string[]> {
+    this.#pages = pages;
+    this.#files = new Map(files.map((file) => [`/${file.path}`, file.contents]));
+    if (this.#current === null) return [];
+    const route = this.#current.route;
+    const still = this.#pageFor(route);
+    if (still === null) {
+      this.#current = null;
+      return [`the source changed and ${route} is gone; open one of ${pages.map((page) => page.route).join(", ")}`];
+    }
+    const lines = await this.#open(route);
+    return [`the source changed; ${route} was loaded again`, ...lines.filter((line) => line.startsWith("problem:"))];
+  }
+
+  /** D-53: a small picture of one element, for an MCP client to show inline. */
+  async picture(handle: string): Promise<{ data: string; width: number; height: number } | string> {
+    if (this.#current === null) return "no page is open";
+    const element = this.#element(handle);
+    if (element === null) return this.#unknown(handle)[0]!;
+    const box = await this.#page!.evaluate<{ x: number; y: number; width: number; height: number } | null>(`(() => { const node = window.__kdm.node(${JSON.stringify(handle)}); if (!node) return null; node.scrollIntoView({ block: "center" }); const b = node.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, width: b.width, height: b.height }; })()`);
+    if (box === null || box.width === 0) return `cannot look at ${handle}: it is not shown`;
+    const scale = Math.min(1, 640 / box.width, 640 / box.height);
+    const shot = await this.#page!.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale } });
+    return { data: String(shot.data), width: Math.round(box.width * scale), height: Math.round(box.height * scale) };
+  }
+
+  /** The route of the open page, if any. */
+  get route(): string | null {
+    return this.#current?.route ?? null;
   }
 
   close(): void {

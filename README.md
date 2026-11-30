@@ -49,7 +49,9 @@ goal (D-53) is that an agent spends a fraction of the tokens to build a site,
 change it and check it. Builds are deterministic and every element has a name
 from its source, so an agent can drive a page by name (`kadam drive`), read its
 outline (`kadam outline`), and get problems as text with fixes instead of
-taking screenshots. `kadam explain --agent` prints a short reference for agents.
+taking screenshots. `kadam explain --agent` prints a short reference for agents,
+and `kadam mcp` serves all of it as MCP tools for Claude Code, Codex and other
+agents (see `docs/tooling.md`).
 
 ## Product direction
 
