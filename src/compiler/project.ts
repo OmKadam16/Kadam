@@ -1138,3 +1138,10 @@ function readProseComponentInfos(
   return infos;
 }
 
+
+/** What a project's kadam 0.4 pages may use (components.kdm and the library), for `kadam explain --blocks`. */
+export function projectProseComponents(projectRoot: string): ReadonlyMap<string, import("../core/prose/translate.js").ProseComponentInfo> | undefined {
+  const load = loadManifest(projectRoot);
+  if (load.manifest === null) return undefined;
+  return readProseComponentInfos(projectRoot, load.manifest.components, undefined, load.manifest.paragraphs === true);
+}

@@ -164,8 +164,13 @@ export function lowerTextSegments(
     pushPlain(text.value.slice(cursor, start));
     const words = span.target;
     const effect = span.effect;
-    if (effect.type === "bold" || effect.type === "italic" || effect.type === "code" || effect.type === "underline") {
+    if (effect.type === "bold" || effect.type === "italic" || effect.type === "code" || effect.type === "underline"
+      || effect.type === "raised" || effect.type === "lowered" || effect.type === "small" || effect.type === "keys") {
       segments.push({ type: effect.type, text: words });
+    } else if (effect.type === "abbreviation") {
+      segments.push({ type: "abbreviation", text: words, meaning: effect.meaning });
+    } else if (effect.type === "date") {
+      segments.push({ type: "date", text: words, value: effect.value });
     } else if (effect.type === "color") {
       const css = effect.color.kind === "token" ? `var(--kdm-color-${effect.color.value})` : effect.color.value;
       const key = (effect.color.kind === "token" ? effect.color.value : effect.color.value.replace(/^#/, "")).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -196,8 +201,23 @@ export function lowerControlField(
   kind: BuiltinKindName,
   nodeId: string,
 ): IrFieldContent | null {
-  if (kind !== "text area" && kind !== "checkbox" && kind !== "dropdown" && kind !== "radio group") {
+  if (kind !== "text area" && kind !== "checkbox" && kind !== "dropdown" && kind !== "radio group" && kind !== "slider" && kind !== "progress bar") {
     return null;
+  }
+  // D-52: a slider is a range input; a progress bar shows an amount.
+  if (kind === "slider" || kind === "progress bar") {
+    const label = find(element, "field-label") ?? missing(element, "label");
+    const inputId = `${nodeId}-input`;
+    const base = { label: label.value, placeholder: null, inputType: "text" as const, required: false, inputId, labelFor: inputId };
+    if (kind === "progress bar") {
+      const amount = find(element, "progress-value");
+      return { ...base, progress: { value: amount?.value ?? 0, max: amount?.max ?? 100 } };
+    }
+    const range = find(element, "range");
+    const min = range?.min ?? 0;
+    const max = range?.max ?? 100;
+    const start = find(element, "range-start")?.value ?? min + (max - min) / 2;
+    return { ...base, ...fieldExtras(element), range: { min, max, value: Math.min(max, Math.max(min, start)), step: find(element, "range-step")?.value ?? null } };
   }
   const label = find(element, "field-label") ?? missing(element, "label");
   const inputId = kind === "radio group" ? `${nodeId}-1` : `${nodeId}-input`;

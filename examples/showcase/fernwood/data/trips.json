@@ -1,0 +1,8 @@
+[
+  { "place": "Iceland", "title": "Ring Road in ten days", "summary": "Black sand, blue ice and a hot spring at every turn.", "picture": "assets/iceland.svg", "days": "10 days" },
+  { "place": "Kyoto", "title": "Temples before breakfast", "summary": "Quiet mornings in the old capital, before the crowds.", "picture": "assets/kyoto.svg", "days": "6 days" },
+  { "place": "Atacama", "title": "The driest sky on Earth", "summary": "Salt flats by day and more stars than you can count by night.", "picture": "assets/atacama.svg", "days": "8 days" },
+  { "place": "Norway", "title": "Fjords by slow boat", "summary": "Waterfalls, wooden villages and long summer light.", "picture": "assets/norway.svg", "days": "9 days" },
+  { "place": "Patagonia", "title": "Walking the W", "summary": "Granite towers, glaciers and wind that never stops.", "picture": "assets/patagonia.svg", "days": "7 days" },
+  { "place": "Morocco", "title": "From Fes to the dunes", "summary": "Spice markets, mountain passes and a night in the Sahara.", "picture": "assets/morocco.svg", "days": "12 days" }
+]

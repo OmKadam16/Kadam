@@ -98,6 +98,12 @@ function renderElement(element: IrElement, depth: number): string {
       html = html.replace(marker, `${marker} id="${escapeAttribute(element.htmlId)}"`);
     }
   }
+  if (element.tooltip !== undefined) {
+    const { id, text } = element.tooltip;
+    html = html.replace(marker, `${marker} aria-describedby="${id}"`);
+    const close = html.lastIndexOf("</");
+    html = `${html.slice(0, close)}<span class="kdm-tooltip" id="${id}" aria-hidden="true">${escapeText(text)}</span>${html.slice(close)}`;
+  }
   if (element.scrollable !== true) return html;
   // kadam 0.3: a scroll container is focusable so keyboard users can scroll it.
   return html.replace(marker, `${marker} tabindex="0"`);
@@ -193,7 +199,56 @@ function renderElementTag(element: IrElement, depth: number): string {
       return renderDropdown(element, indent, classAttribute);
     case "radio group":
       return renderRadioGroup(element, indent, classAttribute);
+    // D-52
+    case "quote": {
+      const id = element.htmlId === undefined ? "" : ` id="${escapeAttribute(element.htmlId)}"`;
+      return [
+        `${indent}<figure class="${classAttribute}" data-kdm-id="${element.nodeId}"${id}>`,
+        `${indent}  <blockquote class="kdm-quote-text"><p>${renderText(element)}</p></blockquote>`,
+        ...(element.quoteSource === undefined ? [] : [`${indent}  <figcaption class="kdm-quote-source">${escapeText(element.quoteSource)}</figcaption>`]),
+        `${indent}</figure>`,
+      ].join("\n");
+    }
+    case "definition list":
+      return renderContainer(element, "dl", indent, classAttribute);
+    case "term":
+      return textElement(element, "dt", indent, classAttribute);
+    case "definition":
+      return textElement(element, "dd", indent, classAttribute);
+    case "progress bar": {
+      const field = requireField(element);
+      const progress = field.progress ?? { value: 0, max: 100 };
+      const percent = Math.round((progress.value / progress.max) * 100);
+      return [
+        `${indent}<div class="${classAttribute}" data-kdm-id="${element.nodeId}">`,
+        labelLine(indent, field),
+        `${indent}  <progress class="kdm-progress" id="${field.inputId}" max="${progress.max}" value="${progress.value}">${percent}%</progress>`,
+        `${indent}</div>`,
+      ].join("\n");
+    }
+    case "slider": {
+      const field = requireField(element);
+      const range = field.range ?? { min: 0, max: 100, value: 50, step: null };
+      const attributes = ['class="kdm-slider"', `id="${field.inputId}"`, 'type="range"', `min="${range.min}"`, `max="${range.max}"`, `value="${range.value}"`];
+      if (range.step !== null) attributes.push(`step="${range.step}"`);
+      attributes.push(...fieldExtraAttributes(field));
+      return [
+        `${indent}<div class="${classAttribute}" data-kdm-id="${element.nodeId}">`,
+        labelLine(indent, field),
+        `${indent}  <input ${attributes.join(" ")}>`,
+        `${indent}</div>`,
+      ].join("\n");
+    }
     case "image":
+      if (element.figureCaption !== undefined) {
+        // D-52: an image with a caption is a figure.
+        return [
+          `${indent}<figure class="kdm-figure">`,
+          renderImage(element, `${indent}  `, classAttribute),
+          `${indent}  <figcaption class="kdm-figure-caption">${escapeText(element.figureCaption)}</figcaption>`,
+          `${indent}</figure>`,
+        ].join("\n");
+      }
       return renderImage(element, indent, classAttribute);
     case "text field":
       return renderField(element, indent, classAttribute);
@@ -360,6 +415,18 @@ function renderSegment(segment: IrTextSegment): string {
       return `<code class="kdm-inline-code">${escapeText(segment.text)}</code>`;
     case "underline":
       return `<span class="kdm-inline-underline">${escapeText(segment.text)}</span>`;
+    case "raised":
+      return `<sup>${escapeText(segment.text)}</sup>`;
+    case "lowered":
+      return `<sub>${escapeText(segment.text)}</sub>`;
+    case "small":
+      return `<small>${escapeText(segment.text)}</small>`;
+    case "keys":
+      return `<kbd class="kdm-inline-key">${escapeText(segment.text)}</kbd>`;
+    case "abbreviation":
+      return `<abbr title="${escapeAttribute(segment.meaning)}">${escapeText(segment.text)}</abbr>`;
+    case "date":
+      return `<time datetime="${escapeAttribute(segment.value)}">${escapeText(segment.text)}</time>`;
     case "color":
       return `<span class="${segment.className}">${escapeText(segment.text)}</span>`;
     case "highlight":

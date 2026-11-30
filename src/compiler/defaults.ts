@@ -310,6 +310,18 @@ export function createDefaultStyle(
       };
     case "checkbox":
       return { ...base, display: "flex", gap: length(8), layout: { direction: "row", horizontal: "start", vertical: "center" } };
+    // D-52
+    case "quote":
+      return { ...base, display: "flex", gap: length(8), layout: COLUMN, typography: typography(page.font, 20, 400, "left", page.text, 1.5) };
+    case "definition list":
+      return { ...base, display: "block" };
+    case "term":
+      return { ...base, display: "block", typography: typography(page.font, 16, 600, "left", page.text, 1.5) };
+    case "definition":
+      return { ...base, display: "block", typography: typography(page.font, 16, 400, "left", page.text, 1.5) };
+    case "slider":
+    case "progress bar":
+      return { ...base, display: "flex", width: { kind: "full" }, gap: length(8), layout: COLUMN };
     case "radio group":
       return { ...base, display: "flex", gap: length(8), layout: COLUMN };
   }

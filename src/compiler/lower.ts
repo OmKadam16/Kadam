@@ -335,6 +335,9 @@ function lowerElement(element: ElementNode, context: LowerContext, parent: F2Par
     ...f3ScopeDeclarations(baseStatements, f3),
     ...parentDeclarations(element, baseStatements, parent),
     ...(v03 ? baseTextSelfDeclarations(kind, baseStatements, parent) : []),
+    // A field is full width by default; growing in a row, it takes what is left and wraps below 12rem.
+    ...((kind === "text field" || kind === "dropdown") && baseStatements.some((statement) => statement.type === "child-rule" && statement.rule === "grow")
+      ? [{ property: "width", value: "auto" }, { property: "min-width", value: "12rem" }] : []),
   ];
   if (declarations.length > 0) authored.declarations = declarations;
   const responsive = lowerResponsive(element, style, kind, parent, baseStatements, f3, v03);
@@ -429,7 +432,19 @@ function lowerElement(element: ElementNode, context: LowerContext, parent: F2Par
     ...(element.runtimeList === undefined ? {} : { template: true as const }),
     ...embedOf(element),
     ...(element.statements.some((statement) => statement.type === "text-effect" && statement.effect === "words") ? { wordByWord: true as const } : {}),
+    ...d52Extras(element, kind, identity.nodeId),
   };
+}
+
+/** D-52: a quote's source, an image's caption, and a tooltip. */
+function d52Extras(element: ElementNode, kind: BuiltinKindName, nodeId: string): { quoteSource?: string; figureCaption?: string; tooltip?: { id: string; text: string } } {
+  const out: { quoteSource?: string; figureCaption?: string; tooltip?: { id: string; text: string } } = {};
+  for (const statement of element.statements) {
+    if (statement.type === "quote-source") out.quoteSource = statement.value;
+    if (statement.type === "caption" && kind === "image") out.figureCaption = statement.value;
+    if (statement.type === "tooltip") out.tooltip = { id: `${nodeId}-tip`, text: statement.value };
+  }
+  return out;
 }
 
 /** In-page link targets (F4): each named element gets its node id as `id`. */
@@ -497,6 +512,7 @@ function withNamedFonts(
 ): IrPageStyle {
   let out = style;
   for (const setting of settings) {
+    if (setting.property === "smooth scroll") out = { ...out, smoothScroll: true };
     if (setting.property !== "custom font") continue;
     const font = fonts[setting.name];
     const stack = font === undefined ? `"${setting.name.replaceAll('"', "")}", ${FONT_STACKS["sans serif"]}` : fullFontStack(setting.name, font);
@@ -1329,7 +1345,15 @@ function roleFor(kind: BuiltinKindName): IrAccessibility["role"] {
       return "image";
     case "code block":
     case "badge":
+    case "quote":
+    case "term":
+    case "definition":
       return "paragraph";
+    case "definition list":
+      return "structure";
+    case "slider":
+    case "progress bar":
+      return "text-field";
     case "expandable section":
       return "structure";
     case "form":

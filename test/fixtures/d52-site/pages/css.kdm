@@ -1,0 +1,27 @@
+kadam 0.4
+
+The page is called "CSS".
+The page scrolls smoothly.
+The selection color is #FFE08A.
+The accent color is #2F4A3A.
+
+A big heading says "Text that stands out". The text has a soft shadow. The text is balanced.
+Text says "Prices: 1,200 and 980". The numbers are tabular. The text is in small caps.
+Text says "A long first paragraph that starts a little in." The first line is indented by 24px.
+A link says "Help" that goes to page "CSS". The cursor is a question mark.
+A button says "Not yet". The cursor is not allowed. Its changes take 400ms. When hovered, it gets bigger.
+A list:
+    The bullets are "✓".
+    An item says "Small groups".
+    An item says "Local guides".
+A numbered list:
+    The numbers are roman.
+    An item says "Arrive".
+    An item says "Explore".
+A picture of hills shows "assets/kyoto.svg". It is 200px wide. It is flipped horizontally. It is inverted. The hue is shifted by 90deg. It blends as multiply.
+A badge says "New". It is skewed by 10deg. It turns around its top left corner.
+An input labelled "Name". The placeholder says "Your name". The placeholder is #6B7280.
+After that, a 24px gap.
+A checkbox labelled "Agree".
+After that, a 24px gap.
+A button says "Print me". When printed, it is hidden.

@@ -35,7 +35,8 @@
     "check": "npm run typecheck && npm test",
     "prepack": "npm run build",
     "probes": "npm run build && node test/helpers/probe-report.mjs",
-    "test:browser": "npm run build && playwright test -c test/browser/playwright.config.mjs"
+    "test:browser": "npm run build && playwright test -c test/browser/playwright.config.mjs",
+    "test:safari": "npm run build && playwright test -c test/browser/playwright.webkit.config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

@@ -203,6 +203,9 @@ export function matchTypography(tokens: readonly Token[]): StatementMatchBody | 
   if (isFluidText(tokens)) return null;
   // kadam 0.3: decoration, case, and line length have their own template.
   if (isF3Text(tokens)) return null;
+  // D-52: `the text is balanced`, `the text is in small caps`.
+  if (tokens.length === 4 && tokens[3]?.text.toLowerCase() === "balanced") return null;
+  if (tokens[3]?.text.toLowerCase() === "in" && tokens[4]?.text.toLowerCase() === "small") return null;
 
   const rest = tokens.slice(3);
   const span = spanFromTokens(tokens);
@@ -346,6 +349,10 @@ export function matchFont(tokens: readonly Token[]): StatementMatchBody | null {
 
 export function matchSizeState(tokens: readonly Token[]): StatementMatchBody | null {
   if (!isKeyword(tokens[0], "it") || !isKeyword(tokens[1], "is")) return null;
+  // D-52: `it is by "Maya"` says who said a quote.
+  if (tokens[2]?.text.toLowerCase() === "by") return null;
+  // D-52: skewed, flipped and inverted are their own sentences.
+  if (["skewed", "flipped", "inverted"].includes(tokens[2]?.text.toLowerCase() ?? "")) return null;
   // kadam 0.3 states (checked, disabled, character limits) have their own template.
   if (isF1State(tokens)) return null;
   // kadam 0.3 sizes, limits, and positions have their own templates.
@@ -715,6 +722,8 @@ export function matchImageSource(tokens: readonly Token[]): StatementMatchBody |
   if (tokens[2]?.text.toLowerCase() === "how") return null;
   // kadam 0.3: `it shows the document "content/intro.md"`.
   if (tokens[2]?.text.toLowerCase() === "the" && tokens[3]?.text.toLowerCase() === "document") return null;
+  // D-52: `it shows 40 of 100` and `it shows 40%` are a progress bar's amount.
+  if (tokens[2]?.kind === "number" || tokens[2]?.kind === "percentage" || (tokens[2]?.kind === "length" && /^\d/.test(tokens[2].text))) return null;
   // kadam 0.3 (F8): `it shows the icon "arrow right"`.
   if (tokens[2]?.text.toLowerCase() === "the" && tokens[3]?.text.toLowerCase() === "icon") return null;
   const span = spanFromTokens(tokens);

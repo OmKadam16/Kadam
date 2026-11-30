@@ -204,7 +204,7 @@ export async function createDevServer(
         } else if (entry.kind === "js" && typeof entry.contents === "string") {
           sendBody(res, 200, injectStateKeeper(entry.contents), type, headOnly);
         } else {
-          sendBody(res, 200, entry.contents, type, headOnly);
+          sendFile(req, res, entry.contents, type, headOnly);
         }
         return;
       }
@@ -427,6 +427,45 @@ function writeEvent(
   lines.push(`event: ${event}`);
   lines.push(`data: ${JSON.stringify(payload)}`);
   res.write(`${lines.join("\n")}\n\n`);
+}
+
+/**
+ * A project file, answering a byte range when asked. Safari plays video only
+ * from a server that sends ranges (206 Partial Content).
+ */
+function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  body: string | Uint8Array,
+  contentType: string,
+  headOnly: boolean,
+): void {
+  const buffer = typeof body === "string" ? Buffer.from(body, "utf8") : Buffer.from(body);
+  res.setHeader("Accept-Ranges", "bytes");
+  const range = byteRange(req.headers.range, buffer.length);
+  if (range === "unsatisfiable") {
+    res.statusCode = 416;
+    res.setHeader("Content-Range", `bytes */${buffer.length}`);
+    res.end();
+    return;
+  }
+  if (range === null) {
+    sendBody(res, 200, buffer, contentType, headOnly);
+    return;
+  }
+  const [start, end] = range;
+  res.setHeader("Content-Range", `bytes ${start}-${end}/${buffer.length}`);
+  sendBody(res, 206, buffer.subarray(start, end + 1), contentType, headOnly);
+}
+
+/** `bytes=0-99`, `bytes=100-` or `bytes=-100` as an inclusive range; one range only. */
+export function byteRange(header: string | undefined, size: number): [number, number] | null | "unsatisfiable" {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null || (match[1] === "" && match[2] === "")) return null;
+  const start = match[1] === "" ? Math.max(0, size - Number(match[2])) : Number(match[1]);
+  const end = match[1] === "" || match[2] === "" ? size - 1 : Math.min(Number(match[2]), size - 1);
+  if (start >= size || start > end) return "unsatisfiable";
+  return [start, end];
 }
 
 function sendBody(

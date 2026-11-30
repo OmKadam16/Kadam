@@ -586,6 +586,30 @@ function analyzeF1Element(
     case "form":
       require(element, has("form-action"), "a destination", 'add it sends to "https://example.com/subscribe"', diagnostics);
       return;
+    // D-52
+    case "quote":
+    case "term":
+    case "definition":
+      requireText(element, kind, diagnostics);
+      analyzeTextSpans(element, diagnostics);
+      return;
+    case "definition list":
+      for (const child of element.children) {
+        const childKind = builtinKind(child);
+        if (childKind !== "term" && childKind !== "definition") {
+          diagnostics.error("KDM3003", `a definition list holds terms and definitions, not ${childKind === null ? "a component" : `a ${childKind}`}`, child.nameSpan,
+            'use a term (the text says "Weight") followed by its definition (the text says "2 kg")');
+        }
+      }
+      require(element, element.children.some((child) => builtinKind(child) === "term"), "a term", 'add a term: the text says "Weight"', diagnostics);
+      return;
+    case "slider":
+      analyzeField(element, diagnostics);
+      return;
+    case "progress bar":
+      analyzeField(element, diagnostics);
+      require(element, has("progress-value"), "an amount", "add it shows 40 of 100, or it shows 40%", diagnostics);
+      return;
     default:
       return;
   }

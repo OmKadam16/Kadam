@@ -670,6 +670,13 @@ export function matchAutoDark(tokens: readonly Token[]): Body {
   return { statement: { type: "page-setting", property: "auto dark", span: spanFromTokens(tokens) }, diagnostics: [] };
 }
 
+// D-52: the page scrolls smoothly
+export function matchSmoothScroll(tokens: readonly Token[]): Body {
+  if (!words(tokens, "the", "page", "scrolls")) return null;
+  if (tokens.length !== 4 || tokens[3]?.text.toLowerCase() !== "smoothly") return fail("write: the page scrolls smoothly", tokens, "links to places on the page then glide instead of jumping");
+  return { statement: { type: "page-setting", property: "smooth scroll", span: spanFromTokens(tokens) }, diagnostics: [] };
+}
+
 /** `in dark mode, ...` */
 export function isDarkModeLine(tokens: readonly Token[]): boolean {
   return isKeyword(tokens[0], "in") && isAnyWord(tokens[1], "dark") && isAnyWord(tokens[2], "mode");

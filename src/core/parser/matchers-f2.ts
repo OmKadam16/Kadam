@@ -317,6 +317,10 @@ export function matchFlexRule(tokens: readonly Token[]): Body {
   if (tokens.length === 4 && words(tokens.slice(1), "stretches", "its", "children")) {
     return ok({ type: "flex-rule", rule: "stretch", span });
   }
+  // kadam 0.3: in a row, children line up along their top or bottom edges.
+  if (tokens.length === 7 && words(tokens.slice(1), "aligns", "its", "children", "to", "the") && (isKeyword(tokens[6], "top") || isKeyword(tokens[6], "bottom"))) {
+    return ok({ type: "flex-rule", rule: isKeyword(tokens[6], "top") ? "top" : "bottom", span });
+  }
   return null;
 }
 

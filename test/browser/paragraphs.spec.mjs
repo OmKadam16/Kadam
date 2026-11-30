@@ -62,11 +62,12 @@ for (const [width, scheme] of [[360, "light"], [1280, "light"], [1280, "dark"]])
   });
 }
 
-test("every button is reachable by keyboard", async ({ page }) => {
+test("every button is reachable by keyboard", async ({ page, browserName }) => {
   await page.goto(`${site.origin}/`);
   const focused = [];
   for (let index = 0; index < 4; index += 1) {
-    await page.keyboard.press("Tab");
+    // Safari moves between buttons and links with Option-Tab unless the user turns on Tab.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     focused.push(await page.evaluate(() => document.activeElement?.textContent?.trim()));
   }
   expect(focused).toContain("Get Started");

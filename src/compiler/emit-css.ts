@@ -244,6 +244,14 @@ export interface BaseCssUsage {
   readonly inlineLinks: boolean;
   readonly inlineCode?: boolean;
   readonly inlineUnderline?: boolean;
+  /** D-52: keyboard keys in text. */
+  readonly inlineKeys?: boolean;
+  /** D-52: an image with a caption, and tooltips. */
+  readonly figures?: boolean;
+  readonly tooltips?: boolean;
+  /** D-52: colour and file inputs, which need their own sizes. */
+  readonly colorInputs?: boolean;
+  readonly fileInputs?: boolean;
   /** kadam 0.3 (F4): a field has an error message. */
   readonly fieldErrors?: boolean;
   /** kadam 0.3 (F4): a card or container is a link. */
@@ -260,6 +268,11 @@ export function baseCssUsage(pages: readonly PageIR[]): BaseCssUsage {
   let inlineLinks = false;
   let inlineCode = false;
   let inlineUnderline = false;
+  let inlineKeys = false;
+  let figures = false;
+  let tooltips = false;
+  let colorInputs = false;
+  let fileInputs = false;
   let fieldErrors = false;
   let clickableBoxes = false;
   const visit = (element: IrElement): void => {
@@ -267,6 +280,11 @@ export function baseCssUsage(pages: readonly PageIR[]): BaseCssUsage {
     if (element.text?.segments?.some((segment) => segment.type === "link") === true) inlineLinks = true;
     if (element.text?.segments?.some((segment) => segment.type === "code") === true) inlineCode = true;
     if (element.text?.segments?.some((segment) => segment.type === "underline") === true) inlineUnderline = true;
+    if (element.text?.segments?.some((segment) => segment.type === "keys") === true) inlineKeys = true;
+    if (element.figureCaption !== undefined) figures = true;
+    if (element.tooltip !== undefined) tooltips = true;
+    if (element.field?.inputType === "color") colorInputs = true;
+    if (element.field?.inputType === "file") fileInputs = true;
     if (element.field?.error !== undefined) fieldErrors = true;
     if ((element.kind === "card" || element.kind === "container") && element.action !== null) clickableBoxes = true;
     element.children.forEach(visit);
@@ -277,6 +295,11 @@ export function baseCssUsage(pages: readonly PageIR[]): BaseCssUsage {
     inlineLinks,
     ...(inlineCode ? { inlineCode } : {}),
     ...(inlineUnderline ? { inlineUnderline } : {}),
+    ...(inlineKeys ? { inlineKeys } : {}),
+    ...(figures ? { figures } : {}),
+    ...(tooltips ? { tooltips } : {}),
+    ...(colorInputs ? { colorInputs } : {}),
+    ...(fileInputs ? { fileInputs } : {}),
     ...(fieldErrors ? { fieldErrors } : {}),
     ...(clickableBoxes ? { clickableBoxes } : {}),
     ...(pages.some((page) => page.meta?.direction === "rtl") ? { rightToLeft: true } : {}),
@@ -329,6 +352,17 @@ function f1BaseRules(usage: BaseCssUsage): string[] {
     ])],
     [["text area"], cssRule(".kdm-kind-text-area .kdm-field-input", [["height", "auto"], ["min-height", "96px"], ["padding", "8px 12px"], ["resize", "vertical"]])],
     [["checkbox"], cssRule(".kdm-kind-checkbox", [["display", "flex"], ["flex-direction", "row"], ["align-items", "center"], ["gap", "8px"]])],
+    // D-52
+    [["quote"], cssRule(".kdm-kind-quote", [["display", "flex"], ["flex-direction", "column"], ["gap", "8px"], ["margin", "0"]])],
+    [["quote"], cssRule(".kdm-quote-text", [["margin", "0"], ["padding-left", "16px"], ["border-left", `3px solid ${GLOBAL_TOKENS.mutedBorder}`]])],
+    [["quote"], cssRule(".kdm-quote-text p", [["margin", "0"]])],
+    [["quote"], cssRule(".kdm-quote-source", [["padding-left", "19px"], ["font-size", "14px"], ["font-style", "normal"], ["color", GLOBAL_TOKENS.mutedText]])],
+    [["definition list"], cssRule(".kdm-kind-definition-list", [["display", "grid"], ["grid-template-columns", "max-content 1fr"], ["gap", "8px 24px"], ["margin", "0"]])],
+    [["term", "definition"], cssRule(".kdm-kind-term,\n.kdm-kind-definition", [["margin", "0"]])],
+    [["progress bar", "slider"], cssRule(".kdm-kind-progress-bar,\n.kdm-kind-slider", [["display", "flex"], ["flex-direction", "column"], ["align-items", "stretch"], ["gap", "8px"], ["width", "100%"]])],
+    [["progress bar"], cssRule(".kdm-progress", [["width", "100%"], ["height", "10px"], ["accent-color", GLOBAL_TOKENS.accent]])],
+    [["slider"], cssRule(".kdm-slider", [["width", "100%"], ["margin", "0"], ["accent-color", GLOBAL_TOKENS.accent]])],
+    [["slider"], cssRule(".kdm-slider:focus-visible", [["outline", `2px solid ${GLOBAL_TOKENS.accent}`], ["outline-offset", "4px"]])],
     [["radio group"], cssRule(".kdm-kind-radio-group", [
       ["display", "flex"], ["flex-direction", "column"], ["align-items", "flex-start"], ["gap", "8px"], ["margin", "0"], ["padding", "0"], ["border", "0"],
     ])],
@@ -375,6 +409,10 @@ function f1BaseRules(usage: BaseCssUsage): string[] {
       cssRule(".kdm-field-error", [["display", "none"], ["margin", "0"], ["color", "#B91C1C"], ["font-size", "14px"]]),
       // Shown once the user has edited the field and it is invalid.
       cssRule(".kdm-field-input:user-invalid ~ .kdm-field-error", [["display", "block"]]),
+      // Safari works out the new display but does not lay the message out again
+      // for the sibling rule; the same rule through :has() is laid out. Its own
+      // rule, so a browser without :has() keeps the one above.
+      cssRule(":has(> .kdm-field-input:user-invalid) > .kdm-field-error", [["display", "block"]]),
     );
   }
   if (usage.clickableBoxes === true) {
@@ -390,6 +428,42 @@ function f1BaseRules(usage: BaseCssUsage): string[] {
   }
   if (usage.inlineUnderline === true) {
     out.push(cssRule(".kdm-inline-underline", [["text-decoration", "underline"]]));
+  }
+  if (usage.colorInputs === true) {
+    out.push(cssRule('.kdm-field-input[type="color"]', [["width", "64px"], ["padding", "4px"], ["cursor", "pointer"]]));
+  }
+  if (usage.fileInputs === true) {
+    out.push(cssRule('.kdm-field-input[type="file"]', [["height", "auto"], ["padding", "8px 12px"], ["line-height", "1.5"]]));
+  }
+  if (usage.figures === true) {
+    out.push(
+      cssRule(".kdm-figure", [["display", "flex"], ["flex-direction", "column"], ["gap", "8px"], ["margin", "0"]]),
+      cssRule(".kdm-figure-caption", [["font-size", "14px"], ["color", GLOBAL_TOKENS.mutedText]]),
+    );
+  }
+  if (usage.tooltips === true) {
+    // D-52: shown on hover and on keyboard focus; the text is the element's description.
+    out.push(
+      cssRule(":has(> .kdm-tooltip)", [["position", "relative"], ["overflow", "visible"]]),
+      cssRule(".kdm-tooltip", [
+        ["position", "absolute"], ["bottom", "calc(100% + 8px)"], ["left", "50%"], ["translate", "-50% 4px"],
+        ["padding", "4px 8px"], ["border-radius", "6px"], ["background-color", "#111827"], ["color", "#FFFFFF"],
+        ["font-size", "12px"], ["font-weight", "500"], ["line-height", "1.4"], ["white-space", "nowrap"],
+        ["pointer-events", "none"], ["opacity", "0"], ["transition", "opacity 120ms ease-out, translate 120ms ease-out"], ["z-index", "10"],
+      ]),
+      cssRule(":hover > .kdm-tooltip,\n:focus-visible > .kdm-tooltip", [["opacity", "1"], ["translate", "-50% 0"]]),
+      "@media (prefers-reduced-motion: reduce) {\n  .kdm-tooltip {\n    transition: none;\n  }\n}",
+    );
+  }
+  if (usage.inlineKeys === true) {
+    out.push(cssRule(".kdm-inline-key", [
+      ["font-family", "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"],
+      ["font-size", "0.85em"],
+      ["padding", "0.1em 0.4em"],
+      ["border", "1px solid rgba(127, 127, 127, 0.45)"],
+      ["border-bottom-width", "2px"],
+      ["border-radius", "4px"],
+    ]));
   }
   if (usage.inlineCode === true) {
     out.push(cssRule(".kdm-inline-code", [
@@ -425,6 +499,12 @@ export function emitPageCss(page: PageIR): string {
       ["color", formatColor(page.pageStyle.text)],
       ["font-family", page.pageStyle.fontStack ?? FONT_STACKS[page.pageStyle.font]],
     ]),
+    // D-52: smooth scrolling, unless motion is reduced.
+    ...(page.pageStyle.smoothScroll === true ? ["@media (prefers-reduced-motion: no-preference) {\n  html {\n    scroll-behavior: smooth;\n  }\n}"] : []),
+    // D-52: theme colours named selection and accent colour selected text and form controls.
+    ...((page.colorTokens ?? []).some((token) => token.name === "selection") ? [cssRule("::selection", [["background-color", "var(--kdm-color-selection)"]])] : []),
+    ...((page.colorTokens ?? []).some((token) => token.name === "accent") && usesAccentControls(page.elements)
+      ? [cssRule(".kdm-checkbox-input,\n.kdm-radio-input,\n.kdm-progress,\n.kdm-slider", [["accent-color", "var(--kdm-color-accent)"]])] : []),
     ...(page.pageStyle.headingFontStack === undefined ? [] : [
       cssRule(":where(.kdm-page, .kdm-page-landmark) :is(.kdm-kind-main-heading, .kdm-kind-section-heading, .kdm-kind-minor-heading)", [["font-family", page.pageStyle.headingFontStack]]),
     ]),
@@ -1183,4 +1263,9 @@ function formatNumber(value: number): string {
     .toFixed(12)
     .replace(/0+$/, "")
     .replace(/\.$/, "");
+}
+
+/** D-52: checkboxes, radio buttons, progress bars and sliders take the accent colour. */
+function usesAccentControls(elements: readonly IrElement[]): boolean {
+  return elements.some((element) => element.kind === "checkbox" || element.kind === "radio group" || element.kind === "progress bar" || element.kind === "slider" || usesAccentControls(element.children));
 }

@@ -1,0 +1,37 @@
+kadam 0.4
+
+The page is called "Library".
+
+Intro section:
+    It has 48px padding. It has 32px gap between children.
+    A big heading says "New library components".
+
+    A Quote with the words "We came for the mountains and stayed for the people." and the source "Maya, Patagonia 2025".
+
+    In 3 columns with 24px gap:
+        A Stat with the number "42" and the label "countries".
+        A Stat with the number "1,800" and the label "travellers".
+        A Stat with the number "4.9" and the label "average rating".
+
+    A LogoCloud with the title "Trusted by":
+        Text says "Lakehouse". The text is bold.
+        Text says "Ledger". The text is bold.
+        Text says "Volta". The text is bold.
+
+    A heading says "How it works".
+    In 3 columns with 24px gap:
+        A Step with the number "1", the title "Pick a trip" and the description "Choose from six journeys.".
+        A Step with the number "2", the title "Meet your guide" and the description "A call a week before you go.".
+        A Step with the number "3", the title "Travel" and the description "We take care of the rest.".
+
+    A heading says "Our story".
+    Timeline, stacked with 20px gap:
+        A TimelineEntry with the date "2019", the title "First trip" and the description "Six travellers in Iceland.".
+        A TimelineEntry with the date "2026", the title "Six countries" and the description "Guides in every one.".
+
+    In 2 columns with 24px gap:
+        A FooterColumn with the title "Journeys":
+            A link says "Iceland". It goes to page "Library".
+            A link says "Kyoto". It goes to page "Library".
+        A FooterColumn with the title "Company":
+            A link says "About". It goes to page "Library".

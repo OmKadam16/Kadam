@@ -71,6 +71,11 @@ function length(value: LengthValue): string {
 }
 
 /** The CSS custom property that carries a theme color (D-38). */
+/** Boxes whose text colour (`the text is white`) is inherited by the text inside them. */
+const INHERITING_BOXES: ReadonlySet<string> = new Set([
+  "card", "container", "navigation bar", "header", "footer", "section", "article", "sidebar", "form", "list", "numbered list", "dialog",
+]);
+
 export function tokenVar(name: string): string {
   return `var(--kdm-color-${name})`;
 }
@@ -239,7 +244,11 @@ export function f3ScopeDeclarations(statements: readonly StatementNode[], contex
         transformBox = true;
         break;
       case "image-filter":
-        addFilter(`${statement.fn}(${number(statement.percent)}%)`);
+        addFilter(statement.fn === "hue-rotate" ? `hue-rotate(${number(statement.percent)}deg)` : `${statement.fn}(${number(statement.percent)}%)`);
+        break;
+      case "style-rule":
+        // D-52: custom properties (--kdm-...) are written by lowerExtraRules.
+        for (const [property, value] of statement.declarations) if (!property.startsWith("--")) d(property, value);
         break;
       case "generative-background": {
         // F8: soft colour spots over the first colour; an aurora is larger and drifts.
@@ -290,6 +299,8 @@ export function f3ScopeDeclarations(statements: readonly StatementNode[], contex
       case "typography":
         // F8: a built-in icon strokes in currentColor, so its colour is the text colour.
         if (context.kind === "icon" && statement.property === "color") d("color", color(statement.value));
+        // kadam 0.3: a box's text colour is inherited by the text inside it.
+        if (INHERITING_BOXES.has(context.kind) && statement.property === "color") d("color", color(statement.value));
         break;
       case "overlay":
         overlay = `color-mix(in srgb, ${color(statement.color)} ${number(statement.percent)}%, transparent)`;
@@ -430,6 +441,14 @@ export function lowerExtraRules(element: ElementNode, context: F3Context): IrRul
   const rules: IrRule[] = [];
   const base = `.${context.className}`;
   for (const statement of element.statements) {
+    // D-52: a field's placeholder colour, and how long its changes take.
+    if (statement.type === "style-rule") {
+      for (const [property, value] of statement.declarations) {
+        if (property === "--kdm-placeholder") rules.push({ at: null, selector: `${base} .kdm-field-input::placeholder`, declarations: [{ property: "color", value }], reducedMotion: false });
+        if (property === "--kdm-change-time") rules.push({ at: null, selector: `${base},\n${base}::before,\n${base}::after`, declarations: [{ property: "transition-duration", value }], reducedMotion: false });
+      }
+      continue;
+    }
     if (statement.type === "scroll-entrance") {
       const name = statement.effect === "fade" ? "kdm-fade-in" : `kdm-slide-in-${statement.direction ?? "bottom"}`;
       // Scroll-driven animation is progressive: browsers without it show the

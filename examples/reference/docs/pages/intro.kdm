@@ -58,6 +58,7 @@ page "Introduction" {
             faqLink {
                 a link
                 the text says "Questions"
+                it has 12px margin on the top
                 when clicked, go to "faq"
             }
         }

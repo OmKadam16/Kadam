@@ -1,0 +1,31 @@
+kadam 0.3
+
+// A row of customer or partner logos that wraps on small screens (D-52).
+component LogoCloud takes a title as text {
+    logos1 {
+        a container
+        it is full width
+        it has 20px gap between children
+        it centers its children horizontally
+        title1 {
+            a paragraph
+            the text says "{$title}"
+            the text is 14px
+            the text is uppercase
+            the letter spacing is 1px
+            the text is centered
+        }
+        row1 {
+            a container
+            it arranges its children in a row
+            it wraps its children
+            it spaces its children evenly
+            it centers its children vertically
+            it has 40px gap between children
+            it is full width
+            marks1 {
+                a slot
+            }
+        }
+    }
+}

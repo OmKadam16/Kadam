@@ -163,6 +163,7 @@ function statementDeclarations(statement: StatementNode, parent: F2ParentInfo): 
     case "flex-rule":
       if (statement.rule === "wrap") return [d("flex-wrap", "wrap")];
       if (statement.rule === "stretch") return [d("align-items", "stretch")];
+      if (statement.rule === "top" || statement.rule === "bottom") return [d("align-items", statement.rule === "top" ? "flex-start" : "flex-end")];
       return [d("justify-content", statement.rule === "spread" ? "space-between" : "space-evenly")];
     case "child-rule":
       if (statement.rule === "grow") return [d("flex-grow", "1")];
@@ -345,6 +346,8 @@ function describeScope(statement: ScopedStatement): { query: string; order: numb
   }
   // Dark mode comes last, so it overrides every other scope (D-38).
   if (scope.kind === "dark") return { query: "@media (prefers-color-scheme: dark)", order: 5_000_000 };
+  // D-52: print styles come after everything else.
+  if (scope.kind === "print") return { query: "@media print", order: 6_000_000 };
   // A state style is an attribute selector, not an at-rule; the runtime sets the attribute.
   if (scope.kind === "state") return { query: `[${stateAttribute(scope)}]`, order: 4_000_000 };
   const width = px(scope.width);

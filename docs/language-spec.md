@@ -465,6 +465,10 @@ language versioning rules.
 
 Typography statements apply to text-bearing kinds: the text-content kinds
 (button, link, headings, paragraph) and the input text of a text field.
+In *kadam 0.3*, `the text is <color>` also goes on a box (container, card,
+section, header, footer, navigation bar, form, list, dialog): headings,
+paragraphs and labels inside it take that colour unless they set their own;
+links and buttons keep theirs. The contrast check follows it.
 
 ```kdm
 the text is 18px
@@ -1648,7 +1652,9 @@ tabTerminal {
   inline style.
 - **`it stretches its children`** makes a container's children fill its cross
   axis: full width in a column, full height in a row. Without it, children in
-  a column keep their own width.
+  a column keep their own width. **`it aligns its children to the bottom`**
+  (or `to the top`) lines a row's children up along that edge, so a button
+  sits level with a labelled text field.
 - **Styles that follow state.** `when <state> [of <element>] is <value>,` before
   any statement allowed after `on phones,` applies it while the state has that
   value. The state must exist and the value must have its type (`KDM3012`,
@@ -2759,6 +2765,19 @@ It has 24px padding.
   one first.
 - A gap before a component goes on a box around it, because a component takes
   only its blanks.
+- **Describing a blank's part:** in a definition, `The number is 44px.`,
+  `The number font is Fraunces.` and `The label is #D8E6DD.` describe the part
+  a blank made. What you say replaces that part's default (a `___ number`
+  starts at 32px and bold).
+
+A few layout choices are made for you in a paragraph page, each undone by
+saying otherwise:
+
+- A grid stretches its children, so cards in a row are the same height.
+- A navigation bar wraps its children, so on a phone its links go to a second
+  line instead of off the screen.
+- In a row with a text field or dropdown, the field takes the space the others
+  leave (and wraps below 12rem), and the row lines up on the bottom.
 
 ### 17.3 File routes
 
@@ -2834,6 +2853,46 @@ sans serif, monospace, or a handwriting stack.
 Builds never use the network. Chinese, Japanese and Korean families are several
 megabytes each and are not built in; `kadam fonts add` installs them (see
 `docs/tooling.md`).
+
+### 17.3c More of HTML and CSS (D-52)
+
+New things a sentence can name:
+
+| Sentence | HTML |
+| --- | --- |
+| `A quote says "...". It is by "Maya".` | `<figure><blockquote>` and `<figcaption>` |
+| a picture with `The caption says "..."` | `<figure>` and `<figcaption>` |
+| `Facts, a definition list:` holding `A term says "..."` and `A definition says "..."` | `<dl>`, `<dt>`, `<dd>` |
+| `A progress bar labelled "Upload". It shows 40 of 100.` (or `40%`) | `<label>` and `<progress>` |
+| `A slider labelled "Volume". It goes from 0 to 100. It starts at 50. It moves in steps of 5.` | `<label>` and `<input type="range">` |
+| an input that `accepts colors` or `accepts files` | `type="color"`, `type="file"` |
+| on a button or link, `Its tooltip says "..."` | its description, shown on hover and keyboard focus |
+| `The words "2" are raised` / `lowered` / `small` / `keys` | `<sup>`, `<sub>`, `<small>`, `<kbd>` |
+| `The words "CSS" stand for "Cascading Style Sheets".` | `<abbr title>` |
+| `The words "3 May" are the date "2026-05-03".` | `<time datetime>` |
+
+A new line (`\n`) in text is a line break. A progress bar needs an amount and
+a label; a slider needs a label; a definition list holds only terms and
+definitions (`KDM3009`, `KDM3003`).
+
+New properties, each one sentence:
+
+| Sentence | CSS |
+| --- | --- |
+| `The text has a soft shadow.` (soft, medium, strong, a colour, or a length and a colour) | `text-shadow` |
+| `The text does not wrap.` / `The text is balanced.` / `The text wraps neatly.` | `white-space`, `text-wrap` |
+| `The text is in small caps.` / `The numbers are tabular.` | `font-variant-caps`, `font-variant-numeric` |
+| `The first line is indented by 24px.` | `text-indent` |
+| `The cursor is a pointer.` (a pointer, a text cursor, a grab hand, a question mark, waiting, a move cursor, a crosshair, not allowed, zoom in, zoom out, normal, hidden) | `cursor` |
+| `The bullets are squares.` (discs, circles, squares, none, or a mark in quotes) / `The numbers are roman.` (roman, small roman, letters, small letters, numbers) | `list-style-type` |
+| `It is skewed by 10deg.` / `It is flipped horizontally.` / `It turns around its top left corner.` | `transform`, `transform-origin` |
+| `It is inverted.` / `The hue is shifted by 90deg.` | added to `filter` with the other picture adjustments |
+| `It blends as multiply.` | `mix-blend-mode` |
+| `The placeholder is #6B7280.` (a field) | `::placeholder` |
+| `Its changes take 300ms.` | the duration of its hover, focus and press changes |
+| `When printed, it is hidden.` (any sentence allowed after `On phones,`) | `@media print` |
+| `The page scrolls smoothly.` | `scroll-behavior: smooth`, off when motion is reduced |
+| theme colours named `selection` and `accent` (`The accent color is green.`) | selected text, and checkboxes, radio buttons, sliders and progress bars |
 
 ### 17.4 Effects
 
@@ -2929,6 +2988,10 @@ Each says exactly the block sentence on the right.
 | `A row with 16px gap.` | `it has 16px gap between children` |
 | `grain surrounds the cursor with a radius of 10px`, `pixels pop out of it`, `a grainy texture surrounds the cursor` | the cursor effects in 17.4 |
 | `It has some padding.` / `a little padding` / `plenty of padding` | `it has 16px padding` / `8px` / `48px` |
+| `It has no padding.` / `no margin` / `no gap between children` | `it has 0 padding` / `0 margin` / `0 gap between children` |
+| `Its children appear one after another.` (or `one by one`) | `its children fade in one after another` |
+| `A round picture ...` / `A circular image ...` | `it is shaped like a circle` |
+| `Text says "Hello." The ...` (a quote ending in `.`, `!` or `?`, also before `”`) | ends the sentence |
 | `Add "assets/hero.jpg" as the background.` / `Put the image "..." in the background.` / `The background is the image "..."` | `has a "assets/hero.jpg" background image` |
 | `the mouse`, `the pointer` | `the cursor` |
 | `When the cursor goes over that section, ...` (goes, hovers, passes or is over it, this or that section) | `when the cursor moves over it, ...` |

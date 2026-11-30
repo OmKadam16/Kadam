@@ -6,7 +6,7 @@ import { compileProject } from "../../dist/compiler/project.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".xml": "application/xml", ".txt": "text/plain", ".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".xml": "application/xml", ".txt": "text/plain", ".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
 
 /** Compile a reference project in memory and serve it on a free port. */
 /**
@@ -50,10 +50,22 @@ export async function serve(name, { csp = false, api = null, port = 0, host = nu
       return;
     }
     // With csp, a strict policy: the runtime must work without inline scripts or eval (D-36).
-    response.writeHead(200, {
+    const headers = {
       "content-type": TYPES[extname(key)] ?? "application/octet-stream",
+      "accept-ranges": "bytes",
       ...(csp ? { "content-security-policy": "script-src 'self'; connect-src 'self'" } : {}),
-    });
+    };
+    // Safari plays video only from a server that answers byte ranges, as kadam dev does.
+    const bytes = Buffer.from(body);
+    const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "");
+    if (range !== null && (range[1] !== "" || range[2] !== "")) {
+      const start = range[1] === "" ? Math.max(0, bytes.length - Number(range[2])) : Number(range[1]);
+      const end = range[1] === "" || range[2] === "" ? bytes.length - 1 : Math.min(Number(range[2]), bytes.length - 1);
+      response.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${bytes.length}` });
+      response.end(bytes.subarray(start, end + 1));
+      return;
+    }
+    response.writeHead(200, headers);
     response.end(body);
   });
   await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));

@@ -77,6 +77,12 @@ hero1 {
 | `Questions` | a section of `Question`s | questions | |
 | `Question` | a question that opens to its answer, no script | | `open` |
 | `PageFooter` | a note and links | links | |
+| `Quote` | a quote set apart, with who said it (D-52) | | |
+| `Stat` | a big number and what it counts (D-52) | | |
+| `LogoCloud` | a title over a row of logos that wraps (D-52) | logos | |
+| `Step` | a numbered step: badge, title, sentence (D-52) | | |
+| `TimelineEntry` | a date, a title and a sentence on a line (D-52) | | |
+| `FooterColumn` | a titled column of footer links (D-52) | links | |
 
 - Library components are `kadam 0.3` and need a `kadam 0.3` project.
 - Colours are neutral and follow dark mode; components that have an action
@@ -92,7 +98,12 @@ hero1 {
   suite checks with axe in light and dark mode at 360px and 1280px, for
   sideways overflow, and by keyboard.
 - Not yet: `Tabs` and `Modal` need state inside a component, which is not
-  designed yet; `Breadcrumbs` is not written yet.
+  designed yet. `Breadcrumbs` needs a navigation bar with its own label (two
+  navs on a page must be told apart), and `MenuBar` (a row on desktop, a menu
+  button on phones) needs its links in two places, which one slot cannot do.
+- In a paragraph page, a component with a slot is a header:
+  `A LogoCloud with the title "Trusted by":` and the indented lines under it
+  fill the slot.
 
 ---
 

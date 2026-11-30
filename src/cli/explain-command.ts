@@ -1,9 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import { CODE_EXPLANATIONS, explainCode } from "../core/diagnostics/explanations.js";
 import { parseText } from "../core/parser/parser.js";
-import { isProseSource } from "../core/prose/translate.js";
-import { libraryComponentNames } from "../compiler/project.js";
+import { isProseSource, translateProseComponents } from "../core/prose/translate.js";
+import { SourceFile } from "../core/source/source-file.js";
+import { libraryComponentNames, projectProseComponents } from "../compiler/project.js";
 import { describeLibraryComponent, isLibraryComponent, printLibraryComponent, printLibraryList } from "./library-command.js";
 
 /**
@@ -33,7 +35,17 @@ export function runExplainCommand(args: readonly string[]): number {
       console.error(`kadam explain: ${path} is not a kadam 0.4 page; it is already in the block form`);
       return 2;
     }
-    const parsed = parseText(path, text, { validate: false, allowComponentKinds: true });
+    // A components file holds definitions, not a page: print each one.
+    const definitions = translateProseComponents(new SourceFile(path, text)).definitions;
+    if (definitions.length > 0) {
+      process.stdout.write(definitions.map((definition) => definition.text.trimEnd()).join("\n\n") + "\n");
+      return 0;
+    }
+    // A page in a project knows the project's components, as when it is built.
+    let root = dirname(resolve(path));
+    while (root !== dirname(root) && !existsSync(join(root, "kadam.json")) && !existsSync(join(root, "pages"))) root = dirname(root);
+    const proseComponents = existsSync(join(root, "kadam.json")) || existsSync(join(root, "pages")) ? projectProseComponents(root) : undefined;
+    const parsed = parseText(path, text, { validate: false, allowComponentKinds: true, ...(proseComponents === undefined ? {} : { proseComponents }) });
     process.stdout.write(parsed.prose?.text ?? "");
     return 0;
   }

@@ -213,7 +213,8 @@ typed state (`it remembers isOpen, a boolean that starts as false`), click and
 key events, show/hide and text bindings, and modal dialogs. Only pages that use
 state, events, or dialogs get JavaScript: a small module written for that page.
 `examples/reference/` holds a marketing site, a docs site, and a dashboard
-written with it. `npm run test:browser` renders them in Chrome at four widths.
+written with it. `npm run test:browser` renders them in Chrome at four widths,
+and `npm run test:safari` in Safari's engine.
 A
 `kadam 0.1` file compiles exactly as before. Run `npm run probes` to see how
 many everyday frontend features compile today; see

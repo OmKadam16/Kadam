@@ -329,7 +329,13 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
   const keyed = runtime.handlers.some((handler) => handler.trigger === "key");
   lines.push(
     "for (const [id, trigger, effects] of handlers) {",
-    '  if (trigger === "click") nodes.get(id).addEventListener("click", () => run(effects));',
+    // Safari does not focus a button or link that is clicked; focus it, as other
+    // browsers do, so a dialog gives focus back to it and Escape reaches it.
+    '  if (trigger === "click") nodes.get(id).addEventListener("click", (event) => {',
+    '    const target = event.currentTarget;',
+    '    if (document.activeElement !== target && target.matches("button, a[href], summary")) target.focus({ preventScroll: true });',
+    "    run(effects);",
+    "  });",
     ...(keyed
       ? ['  else nodes.get(id).addEventListener("keydown", (event) => { if (event.key === trigger && !event.isComposing) run(effects); });']
       : []),

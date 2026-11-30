@@ -1,0 +1,7 @@
+{
+  "kadam": "0.4",
+  "name": "library-d52-site",
+  "components": [
+    { "library": "kadam", "use": ["Quote", "Stat", "LogoCloud", "Step", "TimelineEntry", "FooterColumn"] }
+  ]
+}

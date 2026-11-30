@@ -29,6 +29,7 @@ test("reading order is layout order, with gaps, names and groups", () => {
     'page "Home" {',
     "    nav1 {",
     "        a navigation bar",
+    "        it wraps its children",
     "        logo1 {",
     "            an image",
     '            it shows "assets/lumen.svg"',

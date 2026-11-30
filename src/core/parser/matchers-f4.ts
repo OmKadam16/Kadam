@@ -98,6 +98,8 @@ export const matchFieldError = (tokens: readonly Token[]): Body =>
 // it starts open
 export function matchStartsOpen(tokens: readonly Token[]): Body {
   if (!isKeyword(tokens[0], "it") || !isAnyWord(tokens[1], "starts") || isAnyWord(tokens[2], "hidden")) return null;
+  // D-52: `it starts at 50` is a slider's starting value.
+  if (tokens[2]?.text.toLowerCase() === "at") return null;
   if (tokens.length !== 3 || !isAnyWord(tokens[2], "open")) return fail("write: it starts open", tokens, "an expandable section starts closed unless it starts open");
   return ok({ type: "starts-open", span: spanFromTokens(tokens) });
 }

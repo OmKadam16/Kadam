@@ -1,0 +1,25 @@
+kadam 0.4
+
+A big heading says "Elements".
+A link says "CSS". It goes to page "CSS".
+
+A quote says "We came for the mountains and stayed for the people." It is by "Maya, Patagonia 2025".
+
+A picture of Kyoto at dusk shows "assets/kyoto.svg". It is 320px wide. The caption says "Kyoto, an hour after sunset."
+
+Trip facts, a definition list:
+    A term says "Length".
+    A definition says "6 days".
+    A term says "Group size".
+    A definition says "At most 12".
+
+A progress bar labelled "Trip filling up". It shows 9 of 12.
+
+A slider labelled "Budget per day". It goes from 50 to 500. It starts at 150. It moves in steps of 10.
+
+An input labelled "Favourite colour". It accepts colors.
+An input labelled "Passport photo". It accepts files.
+
+A button says "Copy link". Its tooltip says "Copies the trip address".
+
+Text says "Press Esc to close." The word "Esc" is a key.

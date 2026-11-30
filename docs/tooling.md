@@ -94,6 +94,13 @@ Maintainers refresh the catalog and the built-in families (listed in
 `library/fonts/built-in.txt`) with `node scripts/bundle-fonts.mjs` after
 `npm run build`.
 
+## Browser tests
+
+`npm run test:browser` runs the browser suite in Chrome; `npm run test:safari`
+runs the same suite in Safari's engine (WebKit). WebKit is downloaded once with
+`npx playwright install webkit`. Safari moves between buttons and links with
+Option-Tab, so keyboard tests press that in WebKit.
+
 ## `kadam lsp`
 
 A Language Server Protocol server over stdio, with no dependencies:

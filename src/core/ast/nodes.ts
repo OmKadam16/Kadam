@@ -22,7 +22,10 @@ export type FieldType =
   | "date"
   | "time"
   | "url"
-  | "search";
+  | "search"
+  // D-52
+  | "color"
+  | "file";
 import type { UiLanguageVersion } from "../../version.js";
 
 export type BuiltinKindName =
@@ -65,7 +68,14 @@ export type BuiltinKindName =
   | "text area"
   | "checkbox"
   | "dropdown"
-  | "radio group";
+  | "radio group"
+  // D-52
+  | "quote"
+  | "definition list"
+  | "term"
+  | "definition"
+  | "progress bar"
+  | "slider";
 
 export type KindCategory = "leaf" | "container";
 
@@ -345,6 +355,11 @@ export type PageSettingNode =
       readonly type: "page-setting";
       readonly property: "auto dark";
     })
+  // D-52: `the page scrolls smoothly`
+  | (NodeBase & {
+      readonly type: "page-setting";
+      readonly property: "smooth scroll";
+    })
   | (NodeBase & {
       readonly type: "page-setting";
       readonly property: "font";
@@ -411,7 +426,7 @@ export type CallArgument =
 /** kadam 0.3 (F8) image and box effects; matched in `src/core/parser/matchers-f8.ts`. */
 export type F8Statement =
   // it is grayscale | it is sepia | the brightness is 120% | the contrast is 110% | the saturation is 0%
-  | (NodeBase & { readonly type: "image-filter"; readonly fn: "grayscale" | "sepia" | "brightness" | "contrast" | "saturate"; readonly percent: number })
+  | (NodeBase & { readonly type: "image-filter"; readonly fn: "grayscale" | "sepia" | "brightness" | "contrast" | "saturate" | "invert" | "hue-rotate"; readonly percent: number })
   // it has a dark overlay at 40% | it has a #0F766E overlay at 30%
   | (NodeBase & { readonly type: "overlay"; readonly color: ColorValue; readonly percent: number })
   // it is shaped like a circle
@@ -478,9 +493,22 @@ export type StatementNode =
   | ResponsiveStatement
   | ScopedStatement;
 
+/** D-52: which kinds a style rule goes on. */
+export type StyleRuleApplies = "text" | "list" | "numbered list" | "field" | "any";
+
 /** kadam 0.3 (F1) statements; matched in `src/core/parser/matchers-f1.ts`. */
 export type F1Statement =
   | (NodeBase & { readonly type: "caption"; readonly value: string; readonly valueSpan: Span })
+  // D-52: `it is by "Maya"` (a quote), `its tooltip says "..."`
+  | (NodeBase & { readonly type: "quote-source"; readonly value: string; readonly valueSpan: Span })
+  | (NodeBase & { readonly type: "tooltip"; readonly value: string; readonly valueSpan: Span })
+  // D-52: `it shows 40 of 100` (a progress bar); a slider's range, start and step.
+  | (NodeBase & { readonly type: "progress-value"; readonly value: number; readonly max: number })
+  | (NodeBase & { readonly type: "range"; readonly min: number; readonly max: number })
+  | (NodeBase & { readonly type: "range-start"; readonly value: number })
+  | (NodeBase & { readonly type: "range-step"; readonly value: number })
+  // D-52: one CSS feature said in English; `key` detects duplicates.
+  | (NodeBase & { readonly type: "style-rule"; readonly key: string; readonly applies: StyleRuleApplies; readonly declarations: readonly (readonly [string, string])[] })
   | (NodeBase & { readonly type: "media-source"; readonly value: string; readonly valueSpan: Span })
   | (NodeBase & { readonly type: "captions"; readonly value: string; readonly valueSpan: Span })
   | (NodeBase & { readonly type: "poster"; readonly value: string; readonly valueSpan: Span })
@@ -529,7 +557,7 @@ export type F2Statement =
   // kadam 0.3: `it is centered` centers the box itself in its parent.
   | (NodeBase & { readonly type: "self-center" })
   | (NodeBase & { readonly type: "fluid-text"; readonly min: LengthValue; readonly max: LengthValue })
-  | (NodeBase & { readonly type: "flex-rule"; readonly rule: "wrap" | "spread" | "even" | "stretch" })
+  | (NodeBase & { readonly type: "flex-rule"; readonly rule: "wrap" | "spread" | "even" | "stretch" | "top" | "bottom" })
   | (NodeBase & { readonly type: "child-rule"; readonly rule: "grow" | "no-shrink" | "end" })
   | (NodeBase & {
       readonly type: "grid";
@@ -758,6 +786,8 @@ export interface ScopedStatement extends NodeBase {
 
 export type StatementScope =
   | { readonly kind: "dark" }
+  /** D-52: `when printed, ...` */
+  | { readonly kind: "print" }
   /** kadam 0.3: `when suite is "terminal", has a #FFFFFF background`. */
   | { readonly kind: "state"; readonly state: StateReference; readonly value: StateLiteral }
   | { readonly kind: "breakpoint"; readonly name: string; readonly minWidth: number }
@@ -776,6 +806,15 @@ export type TextSpanEffect =
   | { readonly type: "code" }
   /** kadam 0.3: `the words "terms" are underlined`. */
   | { readonly type: "underline" }
+  /** D-52: `are raised`, `are lowered`, `are small`, `are keys`. */
+  | { readonly type: "raised" }
+  | { readonly type: "lowered" }
+  | { readonly type: "small" }
+  | { readonly type: "keys" }
+  /** D-52: `the words "CSS" stand for "Cascading Style Sheets"`. */
+  | { readonly type: "abbreviation"; readonly meaning: string }
+  /** D-52: `the words "3 May" are the date "2026-05-03"`. */
+  | { readonly type: "date"; readonly value: string }
   /** kadam 0.3: `the words "+25" are #1E7F45` (any color value, including theme colors). */
   | { readonly type: "color"; readonly color: ColorValue }
   | { readonly type: "navigate"; readonly pageTitle: string; readonly pageSpan: Span }

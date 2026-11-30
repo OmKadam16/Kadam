@@ -28,6 +28,10 @@ const TEXT_CONTENT: ReadonlySet<BuiltinKindName> = new Set([
   "cell",
   "code block",
   "badge",
+  // D-52
+  "quote",
+  "term",
+  "definition",
 ]);
 
 /** Kinds whose text may carry inline spans (`the words "x" are bold`). */
@@ -39,6 +43,10 @@ const SPAN_TEXT: ReadonlySet<BuiltinKindName> = new Set([
   "paragraph",
   "list item",
   "cell",
+  // D-52
+  "quote",
+  "term",
+  "definition",
 ]);
 
 /** Form controls: label, required, and disabled apply to all of them. */
@@ -48,6 +56,8 @@ const FORM_CONTROLS: ReadonlySet<BuiltinKindName> = new Set([
   "checkbox",
   "dropdown",
   "radio group",
+  // D-52
+  "slider",
 ]);
 
 const TEXT_BEARING: ReadonlySet<BuiltinKindName> = new Set([
@@ -69,6 +79,8 @@ const CONTAINERS: ReadonlySet<BuiltinKindName> = new Set([
   "list",
   "numbered list",
   "dialog",
+  // D-52
+  "definition list",
 ]);
 
 export interface ValidateOptions {
@@ -349,6 +361,7 @@ function scopeKey(statement: ResponsiveStatement | ScopedStatement): string {
   if (statement.type === "responsive") return statement.breakpoint;
   const scope = statement.scope;
   if (scope.kind === "dark") return "dark mode";
+  if (scope.kind === "print") return "print";
   if (scope.kind === "state") return `when ${scope.state.name}${scope.state.owner === null ? "" : ` of ${scope.state.owner}`} is ${JSON.stringify(scope.value.value)}`;
   return scope.kind === "breakpoint"
     ? `${scope.name} screens`
@@ -505,6 +518,8 @@ function checkCapability(
     case "font-family":
       // F8: a built-in icon takes a colour (analysis refuses it for an icon from a file).
       if (kindName === "icon" && statement.type === "typography" && statement.property === "color" && languageVersion !== "0.1") return;
+      // kadam 0.3: a box's text colour is inherited by the text inside it.
+      if (CONTAINERS.has(kindName) && statement.type === "typography" && statement.property === "color" && languageVersion !== "0.1") return;
       if (!TEXT_BEARING.has(kindName)) {
         reject(
           "typography applies to text-bearing kinds: button, link, headings, paragraph, and text field",
@@ -541,6 +556,12 @@ function checkCapability(
       }
       return;
     case "field-label":
+      // D-52: a progress bar is named by its label too.
+      if (kindName === "progress bar") return;
+      if (!FORM_CONTROLS.has(kindName)) {
+        reject("field statements apply to text field, text area, checkbox, dropdown, radio group, slider, and progress bar");
+      }
+      return;
     case "required":
       if (!FORM_CONTROLS.has(kindName)) {
         reject("field statements apply to text field, text area, checkbox, dropdown, and radio group");
@@ -557,7 +578,35 @@ function checkCapability(
       }
       return;
     case "caption":
-      if (kindName !== "table") reject("a caption applies only to a table");
+      // D-52: an image with a caption is a figure.
+      if (kindName !== "table" && kindName !== "image") reject("a caption applies to a table or an image");
+      return;
+    case "quote-source":
+      if (kindName !== "quote") reject("it is by applies only to a quote");
+      return;
+    case "style-rule": {
+      const fits = statement.applies === "any" ? kindName !== "divider"
+        : statement.applies === "text" ? TEXT_BEARING.has(kindName) || CONTAINERS.has(kindName)
+        : statement.applies === "list" ? kindName === "list" || kindName === "numbered list"
+        : statement.applies === "numbered list" ? kindName === "numbered list"
+        : kindName === "text field" || kindName === "text area";
+      if (!fits) {
+        reject(statement.applies === "text" ? "text styles apply to text and to boxes, whose text inherits them"
+          : statement.applies === "list" ? "bullets apply to a list" : statement.applies === "numbered list" ? "number styles apply to a numbered list"
+          : statement.applies === "field" ? "a placeholder colour applies to a text field or text area" : "a divider supports margin, color, and spacing only");
+      }
+      return;
+    }
+    case "tooltip":
+      if (kindName !== "button" && kindName !== "link") reject("a tooltip applies to a button or link");
+      return;
+    case "progress-value":
+      if (kindName !== "progress bar") reject("it shows <amount> applies only to a progress bar");
+      return;
+    case "range":
+    case "range-start":
+    case "range-step":
+      if (kindName !== "slider") reject("a range, a start and steps apply only to a slider");
       return;
     case "media-source":
       if (kindName !== "video" && kindName !== "audio clip") {
@@ -942,6 +991,20 @@ function checkColorReferences(
 
 function describeStatement(statement: StatementNode): string {
   switch (statement.type) {
+    case "quote-source":
+      return "an it is by statement";
+    case "style-rule":
+      return `a ${statement.key.replace(/-/g, " ")} statement`;
+    case "tooltip":
+      return "a tooltip statement";
+    case "progress-value":
+      return "a progress amount statement";
+    case "range":
+      return "a range statement";
+    case "range-start":
+      return "a starting value statement";
+    case "range-step":
+      return "a step statement";
     case "size":
       return "a size statement";
     case "background":
@@ -1187,6 +1250,15 @@ function checkDuplicates(
 
 export function propertyKeys(statement: StatementNode): string[] {
   switch (statement.type) {
+    case "quote-source":
+    case "tooltip":
+    case "progress-value":
+    case "range":
+    case "range-start":
+    case "range-step":
+      return [statement.type];
+    case "style-rule":
+      return [statement.key];
     case "size":
       switch (statement.mode) {
         case "both":
@@ -1291,7 +1363,7 @@ export function propertyKeys(statement: StatementNode): string[] {
       // Same property as `the text is 18px`.
       return ["text-size"];
     case "flex-rule":
-      return [statement.rule === "wrap" ? "flex-wrap" : statement.rule === "stretch" ? "child-stretch" : "child-spacing"];
+      return [statement.rule === "wrap" ? "flex-wrap" : statement.rule === "stretch" || statement.rule === "top" || statement.rule === "bottom" ? "child-stretch" : "child-spacing"];
     case "child-rule":
       return [`child-${statement.rule}`];
     case "grid":

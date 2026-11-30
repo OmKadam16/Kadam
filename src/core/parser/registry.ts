@@ -37,6 +37,10 @@ import { matchDataLoad, matchDataShape, matchDataState } from "./matchers-f5.js"
 import {
   matchCaption,
   matchCaptions,
+  matchQuoteSource,
+  matchTooltip,
+  matchProgressValue,
+  matchRange,
   matchF1FieldType,
   matchF1State,
   matchFormAction,
@@ -66,6 +70,7 @@ import {
   matchSelfCenter,
   matchSticky,
 } from "./matchers-f2.js";
+import { matchBlend, matchChangeTime, matchCursor, matchListMarker, matchPlaceholderColor, matchTextRule, matchTransformRule } from "./matchers-d52.js";
 import {
   matchBackdropBlur,
   matchBackgroundImage,
@@ -86,6 +91,7 @@ import {
   matchState,
   isColorTokenDeclaration,
   isDarkModeLine,
+  matchSmoothScroll,
   matchAutoDark,
   matchColorToken,
 } from "./matchers-f3.js";
@@ -138,8 +144,16 @@ const F1_TEMPLATES: readonly StatementTemplate[] = [
       'the page icon is "assets/icon.png"', 'the page share image is "assets/share.png"',
       "the page direction is right to left"],
     match: (tokens) => matchPageMetadata(tokens) },
-  { id: "caption", description: "Table caption", since: "0.3",
+  { id: "caption", description: "Table or image caption", since: "0.3",
     examples: ['the caption says "Plans"'], match: (tokens) => matchCaption(tokens) },
+  { id: "quote-source", description: "Who said a quote (D-52)", since: "0.3",
+    examples: ['it is by "Maya, Patagonia 2025"'], match: (tokens) => matchQuoteSource(tokens) },
+  { id: "tooltip", description: "Tooltip on a button or link (D-52)", since: "0.3",
+    examples: ['its tooltip says "Copy link"'], match: (tokens) => matchTooltip(tokens) },
+  { id: "progress-value", description: "Progress bar amount (D-52)", since: "0.3",
+    examples: ["it shows 40 of 100", "it shows 40%"], match: (tokens) => matchProgressValue(tokens) },
+  { id: "range", description: "Slider range, start and step (D-52)", since: "0.3",
+    examples: ["it goes from 0 to 100", "it starts at 50", "it moves in steps of 5"], match: (tokens) => matchRange(tokens) },
   { id: "media-source", description: "Video or audio source", since: "0.3",
     examples: ['it plays "assets/intro.mp4"'], match: (tokens) => matchMediaSource(tokens) },
   { id: "captions", description: "Video captions file", since: "0.3",
@@ -162,17 +176,36 @@ const F1_TEMPLATES: readonly StatementTemplate[] = [
       'the word "now" is italic', 'the words "source" open "https://example.com" in a new tab'],
     match: (tokens) => matchTextSpan(tokens) },
   { id: "f1-field-type", description: "Field input type", since: "0.3",
-    examples: ["it accepts phone numbers", "it accepts dates", "it accepts web addresses"],
+    examples: ["it accepts phone numbers", "it accepts dates", "it accepts web addresses", "it accepts colors", "it accepts files"],
     match: (tokens) => matchF1FieldType(tokens) },
 ];
 
 /** kadam 0.3 (F2) layout and sizing templates. */
+/** D-52: CSS properties said in English. */
+const D52_TEMPLATES: readonly StatementTemplate[] = [
+  { id: "text-rule", description: "Text shadow, wrapping, small caps, tabular numbers, indent (D-52)", since: "0.3",
+    examples: ["the text has a soft shadow", "the text does not wrap", "the text is balanced", "the numbers are tabular", "the first line is indented by 24px"],
+    match: (tokens) => matchTextRule(tokens) },
+  { id: "cursor", description: "Mouse cursor (D-52)", since: "0.3",
+    examples: ["the cursor is a pointer", "the cursor is not allowed"], match: (tokens) => matchCursor(tokens) },
+  { id: "list-marker", description: "Bullets and numbers of a list (D-52)", since: "0.3",
+    examples: ["the bullets are squares", 'the bullets are "✓"', "the numbers are roman", "the list has no bullets"], match: (tokens) => matchListMarker(tokens) },
+  { id: "transform-rule", description: "Skew, flip and turning point (D-52)", since: "0.3",
+    examples: ["it is skewed by 10deg", "it is flipped horizontally", "it turns around its top left corner"], match: (tokens) => matchTransformRule(tokens) },
+  { id: "blend", description: "Blend mode (D-52)", since: "0.3",
+    examples: ["it blends as multiply", "it blends as screen"], match: (tokens) => matchBlend(tokens) },
+  { id: "placeholder-color", description: "Placeholder colour of a field (D-52)", since: "0.3",
+    examples: ["the placeholder is #9CA3AF"], match: (tokens) => matchPlaceholderColor(tokens) },
+  { id: "change-time", description: "How long hover, focus and press changes take (D-52)", since: "0.3",
+    examples: ["its changes take 300ms"], match: (tokens) => matchChangeTime(tokens) },
+];
+
 /** kadam 0.3 (F8) image and box effects. */
 const F8_TEMPLATES: readonly StatementTemplate[] = [
-  { id: "color-filter", description: "Grayscale or sepia", since: "0.3",
-    examples: ["it is grayscale", "it is sepia"], match: (tokens) => matchColorFilter(tokens) },
-  { id: "adjustment", description: "Brightness, contrast, or saturation", since: "0.3",
-    examples: ["the brightness is 120%", "the contrast is 110%", "the saturation is 0%"], match: (tokens) => matchAdjustment(tokens) },
+  { id: "color-filter", description: "Grayscale, sepia or inverted", since: "0.3",
+    examples: ["it is grayscale", "it is sepia", "it is inverted"], match: (tokens) => matchColorFilter(tokens) },
+  { id: "adjustment", description: "Brightness, contrast, saturation or hue", since: "0.3",
+    examples: ["the brightness is 120%", "the contrast is 110%", "the saturation is 0%", "the hue is shifted by 90deg"], match: (tokens) => matchAdjustment(tokens) },
   { id: "overlay", description: "Color overlay", since: "0.3",
     examples: ["it has a dark overlay at 40%", "it has a light overlay at 20%", "it has a #0F766E overlay at 30%"], match: (tokens) => matchOverlay(tokens) },
   { id: "shape", description: "Shape", since: "0.3",
@@ -250,7 +283,7 @@ const F2_TEMPLATES: readonly StatementTemplate[] = [
     examples: ["the text is between 1rem and 2.5rem", "the text size is between 16px and 24px"],
     match: (tokens) => matchFluidText(tokens) },
   { id: "flex-rule", description: "Child wrapping and spacing", since: "0.3",
-    examples: ["it wraps its children", "it spreads its children apart", "it spaces its children evenly", "it stretches its children"],
+    examples: ["it wraps its children", "it spreads its children apart", "it spaces its children evenly", "it stretches its children", "it aligns its children to the bottom"],
     match: (tokens) => matchFlexRule(tokens) },
   { id: "child-rule", description: "Rule for a child in a row or column", since: "0.3",
     examples: ["it grows to fill the space", "it does not shrink", "it sits at the end"],
@@ -342,6 +375,9 @@ const F3_TEMPLATES: readonly StatementTemplate[] = [
   { id: "auto-dark", description: "Built-in dark palette", since: "0.3",
     examples: ["the page is dark when the system is dark"],
     match: (tokens) => matchAutoDark(tokens) },
+  { id: "smooth-scroll", description: "Smooth scrolling to places on the page (D-52)", since: "0.3",
+    examples: ["the page scrolls smoothly"],
+    match: (tokens) => matchSmoothScroll(tokens) },
   { id: "stagger", description: "Staggered child entrance", since: "0.3",
     examples: ["its children fade in one after another", "its children slide in from the bottom one after another"],
     match: (tokens) => matchStagger(tokens) },
@@ -646,6 +682,7 @@ export const STATEMENT_TEMPLATES: readonly StatementTemplate[] = [
   ...F2_TEMPLATES,
   ...F6_TEMPLATES,
   ...F8_TEMPLATES,
+  ...D52_TEMPLATES,
   ...F3_TEMPLATES,
   ...F4_TEMPLATES,
   {
@@ -776,6 +813,10 @@ function matchLineStatements(
 
   if (context.allowResponsive && isDarkModeLine(tokens)) {
     return matchDarkLine(tokens, context, templates);
+  }
+  // D-52: `when printed, <statement>` applies it on paper.
+  if (context.allowResponsive && tokens[0]?.text.toLowerCase() === "when" && tokens[1]?.text.toLowerCase() === "printed") {
+    return matchPrintLine(tokens, context, templates);
   }
   if (context.allowResponsive && stateLineHead(tokens) !== null) {
     return matchStateLine(tokens, context, templates);
@@ -1093,8 +1134,25 @@ function matchDarkLine(
   return { matches: [selected], diagnostics, selected };
 }
 
+/** D-52: `when printed, <statement>`. */
+function matchPrintLine(tokens: readonly Token[], context: TemplateContext, templates: readonly StatementTemplate[]): MatchLineResult {
+  const diagnostics: DiagnosticSpec[] = [];
+  const comma = tokens[2];
+  if (comma?.kind !== "comma") {
+    diagnostics.push({ code: "KDM2010", message: "a comma is required after when printed", span: comma?.span ?? tokens[1]!.span, hint: "write: when printed, it is hidden" });
+    return { matches: [{ template: SCOPED_TEMPLATE, body: { statement: null, diagnostics } }], diagnostics, selected: null };
+  }
+  const version = context.languageVersion ?? LATEST_UI_LANGUAGE_VERSION;
+  const statement = matchScopedInner(tokens.slice(3), "when printed", comma.span, context, templates, diagnostics);
+  if (statement === null) return { matches: [{ template: SCOPED_TEMPLATE, body: { statement: null, diagnostics } }], diagnostics, selected: null };
+  if (!uiVersionAtLeast(version, "0.3")) diagnostics.push(requiresVersion(tokens, "print styles", "0.3", version));
+  const scoped: ScopedStatement = { type: "scoped", scope: { kind: "print" }, statement, span: spanFromTokens(tokens) };
+  const selected = { template: SCOPED_TEMPLATE, body: { statement: scoped, diagnostics } };
+  return { matches: [selected], diagnostics, selected };
+}
+
 /** Words after `when` that start other sentences, never a state name. */
-const NOT_STATES: ReadonlySet<string> = new Set(["it", "its", "the", "sending", "clicked", "hovered", "pressed", "focused", "disabled", "checked", "invalid"]);
+const NOT_STATES: ReadonlySet<string> = new Set(["it", "its", "the", "sending", "clicked", "hovered", "pressed", "focused", "disabled", "checked", "invalid", "printed"]);
 
 /** `when <state> [of <element>] is <value>,`: the state, the value, and where the comma is. */
 function stateLineHead(tokens: readonly Token[]): { state: StateReference; value: StateLiteral; comma: number } | null {

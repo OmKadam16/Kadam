@@ -66,6 +66,13 @@ export const BUILTIN_KIND_INFO: Readonly<Record<BuiltinKindName, BuiltinKindInfo
   checkbox: { name: "checkbox", category: "leaf", since: "0.3" },
   dropdown: { name: "dropdown", category: "leaf", since: "0.3" },
   "radio group": { name: "radio group", category: "leaf", since: "0.3" },
+  // D-52
+  quote: { name: "quote", category: "leaf", since: "0.3" },
+  "definition list": { name: "definition list", category: "container", since: "0.3" },
+  term: { name: "term", category: "leaf", since: "0.3" },
+  definition: { name: "definition", category: "leaf", since: "0.3" },
+  "progress bar": { name: "progress bar", category: "leaf", since: "0.3" },
+  slider: { name: "slider", category: "leaf", since: "0.3" },
 };
 
 export const BUILTIN_KIND_NAMES: readonly BuiltinKindName[] = Object.keys(
@@ -73,6 +80,8 @@ export const BUILTIN_KIND_NAMES: readonly BuiltinKindName[] = Object.keys(
 ) as BuiltinKindName[];
 
 const KIND_PHRASES: readonly (readonly string[])[] = [
+  ["definition", "list"],
+  ["progress", "bar"],
   ["numbered", "list"],
   ["list", "item"],
   ["header", "row"],
@@ -98,6 +107,10 @@ const KIND_PHRASES: readonly (readonly string[])[] = [
   ["form"],
   ["checkbox"],
   ["dropdown"],
+  ["quote"],
+  ["term"],
+  ["definition"],
+  ["slider"],
   ["navigation", "bar"],
   ["text", "field"],
   ["main", "heading"],

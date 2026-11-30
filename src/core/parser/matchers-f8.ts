@@ -29,6 +29,8 @@ export function matchColorFilter(tokens: readonly Token[]): Body {
   const word = tokens[2]!.text.toLowerCase();
   if (word === "grayscale" || word === "greyscale") return ok({ type: "image-filter", fn: "grayscale", percent: 100, span: spanFromTokens(tokens) });
   if (word === "sepia") return ok({ type: "image-filter", fn: "sepia", percent: 100, span: spanFromTokens(tokens) });
+  // D-52
+  if (word === "inverted") return ok({ type: "image-filter", fn: "invert", percent: 100, span: spanFromTokens(tokens) });
   return null;
 }
 
@@ -41,6 +43,14 @@ const ADJUSTMENTS: Readonly<Record<string, "brightness" | "contrast" | "saturate
 // the brightness is 120% | the contrast is 110% | the saturation is 0%
 export function matchAdjustment(tokens: readonly Token[]): Body {
   if (!isKeyword(tokens[0], "the")) return null;
+  // D-52: the hue is shifted by 90deg
+  if (tokens[1]?.text.toLowerCase() === "hue") {
+    const angle = tokens[5];
+    if (tokens.length !== 6 || tokens[3]?.text.toLowerCase() !== "shifted" || angle?.kind !== "angle") {
+      return fail("the hue is shifted by an angle", tokens, "for example: the hue is shifted by 90deg");
+    }
+    return ok({ type: "image-filter", fn: "hue-rotate", percent: Number.parseFloat(angle.text), span: spanFromTokens(tokens) });
+  }
   const fn = ADJUSTMENTS[tokens[1]?.text.toLowerCase() ?? ""];
   if (fn === undefined || !isKeyword(tokens[2], "is")) return null;
   const value = percent(tokens[3]);

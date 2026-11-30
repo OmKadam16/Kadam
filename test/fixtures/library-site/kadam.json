@@ -16,7 +16,13 @@
         "PricingTable",
         "Testimonial",
         "Question",
-        "Questions"
+        "Questions",
+        "FooterColumn",
+        "LogoCloud",
+        "Quote",
+        "Stat",
+        "Step",
+        "TimelineEntry"
       ]
     }
   ],

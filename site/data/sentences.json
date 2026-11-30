@@ -30,6 +30,11 @@
     "examples": "it plays in the background"
   },
   {
+    "name": "Blend mode (D-52)",
+    "version": "0.3",
+    "examples": "it blends as multiply   ·   it blends as screen"
+  },
+  {
     "name": "Blur, rotation, move, or scale",
     "version": "0.3",
     "examples": "it is blurred by 4px   ·   it is rotated by 10deg   ·   it is moved 8px down"
@@ -40,7 +45,7 @@
     "examples": "has a white border   ·   has a 2px white border   ·   has no border"
   },
   {
-    "name": "Brightness, contrast, or saturation",
+    "name": "Brightness, contrast, saturation or hue",
     "version": "0.3",
     "examples": "the brightness is 120%   ·   the contrast is 110%   ·   the saturation is 0%"
   },
@@ -53,6 +58,11 @@
     "name": "Built-in named icon",
     "version": "0.3",
     "examples": "it shows the icon \"arrow right\""
+  },
+  {
+    "name": "Bullets and numbers of a list (D-52)",
+    "version": "0.3",
+    "examples": "the bullets are squares   ·   the bullets are \"✓\"   ·   the numbers are roman"
   },
   {
     "name": "Button hover effect",
@@ -225,9 +235,9 @@
     "examples": "it has a grain texture"
   },
   {
-    "name": "Grayscale or sepia",
+    "name": "Grayscale, sepia or inverted",
     "version": "0.3",
-    "examples": "it is grayscale   ·   it is sepia"
+    "examples": "it is grayscale   ·   it is sepia   ·   it is inverted"
   },
   {
     "name": "Grid column span",
@@ -253,6 +263,11 @@
     "name": "Hover effect",
     "version": "0.1",
     "examples": "when hovered, the background turns blue   ·   when hovered, it lifts by 2px   ·   when hovered, it scales to 105%"
+  },
+  {
+    "name": "How long hover, focus and press changes take (D-52)",
+    "version": "0.3",
+    "examples": "its changes take 300ms"
   },
   {
     "name": "Image description",
@@ -345,6 +360,11 @@
     "examples": "it has a mesh background of teal, violet and pink   ·   it has an aurora background of #0F766E and #7C3AED"
   },
   {
+    "name": "Mouse cursor (D-52)",
+    "version": "0.3",
+    "examples": "the cursor is a pointer   ·   the cursor is not allowed"
+  },
+  {
     "name": "Multi-color or radial gradient",
     "version": "0.3",
     "examples": "has a blue and white and red gradient   ·   has a radial white and blue gradient"
@@ -410,6 +430,16 @@
     "examples": "it is pinned to the bottom right   ·   it is pinned 24px from the bottom right   ·   it is placed over its parent"
   },
   {
+    "name": "Placeholder colour of a field (D-52)",
+    "version": "0.3",
+    "examples": "the placeholder is #9CA3AF"
+  },
+  {
+    "name": "Progress bar amount (D-52)",
+    "version": "0.3",
+    "examples": "it shows 40 of 100   ·   it shows 40%"
+  },
+  {
     "name": "Raw CSS declaration (escape hatch)",
     "version": "0.3",
     "examples": "the css \"mask-image\" is \"url(assets/fade.svg)\"   ·   the css \"clip-path\" is \"circle(40%)\""
@@ -455,6 +485,21 @@
     "examples": "it is 160px by 48px   ·   it is 160px wide   ·   it is full width"
   },
   {
+    "name": "Skew, flip and turning point (D-52)",
+    "version": "0.3",
+    "examples": "it is skewed by 10deg   ·   it is flipped horizontally   ·   it turns around its top left corner"
+  },
+  {
+    "name": "Slider range, start and step (D-52)",
+    "version": "0.3",
+    "examples": "it goes from 0 to 100   ·   it starts at 50   ·   it moves in steps of 5"
+  },
+  {
+    "name": "Smooth scrolling to places on the page (D-52)",
+    "version": "0.3",
+    "examples": "the page scrolls smoothly"
+  },
+  {
     "name": "Solid, absent, or gradient background",
     "version": "0.1",
     "examples": "has a blue background   ·   has no background   ·   has a blue and black gradient"
@@ -475,7 +520,7 @@
     "examples": "it submits the form"
   },
   {
-    "name": "Table caption",
+    "name": "Table or image caption",
     "version": "0.3",
     "examples": "the caption says \"Plans\""
   },
@@ -515,6 +560,11 @@
     "examples": "it types itself   ·   it appears word by word   ·   it scrambles into place"
   },
   {
+    "name": "Text shadow, wrapping, small caps, tabular numbers, indent (D-52)",
+    "version": "0.3",
+    "examples": "the text has a soft shadow   ·   the text does not wrap   ·   the text is balanced"
+  },
+  {
     "name": "Text typography",
     "version": "0.1",
     "examples": "the text is 18px   ·   the text is blue   ·   the text is semibold"
@@ -528,6 +578,11 @@
     "name": "Tilt, parallax or reveal on scroll",
     "version": "0.3",
     "examples": "it tilts as you scroll   ·   it moves slower than the page   ·   it appears as you scroll"
+  },
+  {
+    "name": "Tooltip on a button or link (D-52)",
+    "version": "0.3",
+    "examples": "its tooltip says \"Copy link\""
   },
   {
     "name": "Truncation",
@@ -558,6 +613,11 @@
     "name": "Visibility bound to state",
     "version": "0.3",
     "examples": "it is hidden unless isOpen of menu1 is true"
+  },
+  {
+    "name": "Who said a quote (D-52)",
+    "version": "0.3",
+    "examples": "it is by \"Maya, Patagonia 2025\""
   },
   {
     "name": "Width that hugs the content",

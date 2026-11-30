@@ -147,6 +147,13 @@ const KIND_NOUNS: readonly (readonly [string, string, string])[] = [
   ["divider", "divider", "divider"],
   ["line", "divider", "divider"],
   ["badge", "badge", "badge"],
+  // D-52
+  ["definition list", "definition list", "definitions"],
+  ["progress bar", "progress bar", "progress"],
+  ["quote", "quote", "quote"],
+  ["term", "term", "term"],
+  ["definition", "definition", "definition"],
+  ["slider", "slider", "slider"],
   ["tag", "badge", "tag"],
   ["form", "form", "form"],
   ["input", "text field", "field"],
@@ -159,7 +166,7 @@ const KIND_NOUNS: readonly (readonly [string, string, string])[] = [
   ["article", "article", "article"],
 ];
 
-const TEXT_KINDS = new Set(["main heading", "section heading", "minor heading", "paragraph", "link", "list item", "badge", "code block"]);
+const TEXT_KINDS = new Set(["main heading", "section heading", "minor heading", "paragraph", "link", "list item", "badge", "code block", "quote", "term", "definition"]);
 const BOX_KINDS = new Set(["card", "container", "section", "header", "footer", "sidebar", "article", "navigation bar", "form", "list", "numbered list"]);
 const MEDIA_KINDS = new Set(["image", "icon", "video"]);
 
@@ -188,6 +195,8 @@ const STYLE_WORDS: Readonly<Record<string, string>> = {
 const BOX_WORDS: Readonly<Record<string, readonly string[]>> = {
   rounded: ["has rounded corners"],
   pill: ["has fully rounded corners"],
+  round: ["it is shaped like a circle"],
+  circular: ["it is shaped like a circle"],
   shadowed: ["has a soft shadow"],
   outlined: ["has a 1px #6B728040 border"],
 };
@@ -273,7 +282,7 @@ function splitSentences(text: string, offset: number): { text: string; start: nu
     }
     if (character === '"') quoted = !quoted;
     // `says "Meet Lumen." It ...`: a quote that ends a sentence ends it here too.
-    if (character === '"' && !quoted && /[.!?]/.test(text[index - 1] ?? "") && (index + 1 === text.length || (text[index + 1] === " " && /[A-Z]/.test(text[index + 2] ?? "")))) {
+    if (character === '"' && !quoted && /[.!?][”’»)]*$/.test(text.slice(Math.max(0, index - 4), index)) && (index + 1 === text.length || (text[index + 1] === " " && /[A-Z]/.test(text[index + 2] ?? "")))) {
       const piece = text.slice(start, index + 1);
       if (piece.trim() !== "") out.push({ text: piece.trim(), start: offset + start + (piece.length - piece.trimStart().length), end: offset + index + 1 });
       start = index + 1;
@@ -393,6 +402,9 @@ const CHILD_ROLES: Readonly<Record<string, { readonly kind: string; readonly sta
 };
 
 /** The properties a block sentence sets, so a change can replace them. */
+/** A blank's built-in statements (`a ___ title` is 20px and bold), which the author may replace. */
+const ROLE_DEFAULTS = new WeakSet<object>();
+
 function keysOf(line: string): string[] {
   const tokens = lex(new SourceFile("line.kdm", line)).tokens.filter((token) => token.kind !== "newline" && token.kind !== "eof" && token.kind !== "comment");
   const statement = matchLine(tokens, { allowResponsive: true, languageVersion: "0.3", quick: true }).selected?.body.statement;
@@ -508,6 +520,12 @@ class Translator {
           emit(`${pad}    it grows to fill the space`, statement.span);
           continue;
         }
+        // A row with a labelled field lines up on the bottom, so a button sits level with the input.
+        if (statement.line === "it stretches its children" && element.children.some((child) => child.kind === "text field" || child.kind === "dropdown")
+          && element.statements.some((other) => other.line === "it arranges its children in a row")) {
+          emit(`${pad}    it aligns its children to the bottom`, statement.span);
+          continue;
+        }
         const rowGap = inRow.has(element) ? /^it has (\S+) margin on the top$/.exec(statement.line) : null;
         if (rowGap !== null) {
           emit(`${pad}    it has ${rowGap[1]} margin on the left`, statement.span);
@@ -522,6 +540,20 @@ class Translator {
         if (statement.line === "the text is #6B7280" && darkPage && !element.statements.some((other) => other.line.startsWith("in dark mode, the text is"))) {
           emit(`${pad}    in dark mode, the text is #9CA3AF`, statement.span);
         }
+      }
+      // A nav bar's links wrap onto a second line on a phone instead of running off the screen.
+      if (element.kind === "navigation bar" && !element.statements.some((statement) => statement.line === "it wraps its children")) {
+        emit(`${pad}    it wraps its children`, element.span);
+      }
+      // Cells in a grid are as tall as the tallest one in their row, so cards line up.
+      if (element.statements.some((statement) => / columns$/.test(statement.line) && statement.line.startsWith("it arranges"))
+        && !element.statements.some((statement) => /^it (?:stretches|aligns) its children|^it centers its children(?: vertically)?$/.test(statement.line))) {
+        emit(`${pad}    it stretches its children`, element.span);
+      }
+      // A text field in a row takes the space the other things leave.
+      if (inRow.has(element) && (element.kind === "text field" || element.kind === "dropdown")
+        && !element.statements.some((statement) => /^it is \S+ wide$|^it grows to fill the space$|^it is full width$/.test(statement.line))) {
+        emit(`${pad}    it grows to fill the space`, element.span);
       }
       const box = kind === "container" || element.kind === "card" || element.kind === "form" || element.kind === "list" || element.kind === "numbered list" || element.kind === "table";
       if (box && element.component === undefined && stacked.has(element) && !inRow.has(element) && !inGrid.has(element) && !parentCentered.has(element)
@@ -548,7 +580,7 @@ class Translator {
         emit(`${pad}    the text is centered`, element.span);
       }
       // Links next to each other need room to tap (WCAG 2.2 target size): 8px unless a gap is said.
-      if (element.kind !== "navigation bar" && element.children.filter((child) => child.kind === "link").length >= 2 && !element.statements.some((statement) => /gap between children$/.test(statement.line))) {
+      if (element.kind !== "navigation bar" && element.component === undefined && element.children.filter((child) => child.kind === "link").length >= 2 && !element.statements.some((statement) => /gap between children$/.test(statement.line))) {
         emit(`${pad}    it has 8px gap between children`, element.span);
       }
       const row = element.kind === "navigation bar" || element.statements.some((statement) => statement.line === "it arranges its children in a row");
@@ -738,6 +770,18 @@ class Translator {
         let end = index + 1;
         while (end < to && (lines[end]!.indent === -1 || lines[end]!.indent > line.indent)) end += 1;
         const header = { text: line.text.slice(0, -1).trim(), start: line.start, end: line.start + line.text.length - 1 };
+        // `A LogoCloud with the title "Trusted by":` is the component; the lines under it fill its slot.
+        const named = /^(?:[Aa]n?) ([A-Z][A-Za-z0-9]*)\b/.exec(header.text)?.[1];
+        if (named !== undefined && this.#options.components?.has(named) === true) {
+          const made: Element | undefined = this.#sentence(header, parent, subject, top, gap).element;
+          gap = null;
+          if (made !== undefined && made.component !== undefined) {
+            this.#group(lines, index + 1, end, made, false);
+            subject = made;
+          }
+          index = end;
+          continue;
+        }
         const group = this.#groupElement(header, gap, parent);
         gap = null;
         if (group !== null) {
@@ -884,7 +928,9 @@ class Translator {
       this.#titleSpan = span;
       return {};
     }
-    if (lower.startsWith("the page ") || lower.startsWith("pages ") || lower.startsWith("the heading font ")) {
+    // A theme colour (`The brand color is #FF0066.`) is a page setting too.
+    const themeColor = /^the [a-z][a-z0-9-]* colou?r is /.test(lower) && !/^the (text|background|border|accent text) colou?r is /.test(lower);
+    if (lower.startsWith("the page ") || lower.startsWith("pages ") || lower.startsWith("the heading font ") || (top && themeColor)) {
       if (!top) this.#error("KDM2001", "page settings go at the top level, not inside a section", span, "move this sentence out of the section");
       else this.#settings.push({ line: lowerFirst(piece.text), span });
       return {};
@@ -921,7 +967,7 @@ class Translator {
       return {};
     }
     // The word "Lumen" in bold: a short text (a span sentence says "the words ... are").
-    if (/^the words? "/.test(lower) && !/^the words? "[^"]*" (are|is|go|goes)\b/.test(lower)) {
+    if (/^the words? "/.test(lower) && !/^the words? "[^"]*" (are|is|go|goes|open|opens|stand|stands)\b/.test(lower)) {
       const element = this.#element(piece.text.replace(/^the words? ("(?:[^"\\]|\\.)*")/i, "Text says $1"), words(piece.text.replace(/^the words? ("(?:[^"\\]|\\.)*")/i, "Text says $1"), piece.start), span, parent);
       if (element === null) return {};
       if (gap !== null) element.statements.unshift({ line: `it has ${gap.length} margin on the top`, span: gap.span });
@@ -940,7 +986,7 @@ class Translator {
     }
 
     // A sentence the block form has as written (`The letter spacing is -1.9px.`) describes it too.
-    if (target !== null && /^the /.test(lower) && accepts(lowerFirst(piece.text))) {
+    if (target !== null && ((/^the /.test(lower) && accepts(lowerFirst(piece.text))) || OWNED.test(lowerFirst(piece.text)))) {
       this.#statement(lowerFirst(piece.text), span, target);
       return {};
     }
@@ -1536,13 +1582,32 @@ class Translator {
           for (const child of children) {
             // A blank with another name is plain text.
             const kind = CHILD_ROLES[child.role] ?? { kind: "paragraph", statements: [] };
-            root.children.push({ name: this.#name(child.role, null, span), kind: kind.kind, span, statements: [...kind.statements.map((line) => ({ line, span })), { line: `the text says "{$${child.role}}"`, span }], children: [] });
+            const defaults = kind.statements.map((line) => ({ line, span }));
+            for (const statement of defaults) ROLE_DEFAULTS.add(statement);
+            root.children.push({ name: this.#name(child.role, null, span), kind: kind.kind, span, statements: [...defaults, { line: `the text says "{$${child.role}}"`, span }], children: [] });
           }
           current = { name, span, root, blanks, saysBlank };
           continue;
         }
         if (current === null) {
           this.#error("KDM2001", "components.kdm holds definitions such as: A PrimaryButton is a black button that says ___.", span, "start each component with A <Name> is ...");
+          continue;
+        }
+        // `The number is 44px.`, `The number font is Fraunces.`: a blank's part, described by name.
+        const part = /^(?:the|its) ([a-z][A-Za-z0-9]*)( font)? (is|are|has|have|turns|appears|types)\b(.*)$/i.exec(piece.text);
+        const child = part === null ? undefined : current.root.children.find((element) => element.name.replace(/\d+$/, "") === part[1] && current!.blanks.includes(part[1]!));
+        if (part !== null && child !== undefined) {
+          const verb = part[3]!.toLowerCase();
+          const subject = part[2] !== undefined ? "The font" : verb === "is" || verb === "are" ? "The text" : "It";
+          const rewritten = { text: `${subject} ${verb === "are" ? "is" : verb === "have" ? "has" : verb}${part[4]}`, start: piece.start, end: piece.end };
+          const described = normalizedPiece(rewritten);
+          const before = child.statements.length;
+          this.#describe(described.text, words(described.text, described.start), span, child);
+          // What the author says replaces the part's default for the same property (`32px` becomes `44px`).
+          const added = child.statements.slice(before);
+          const keys = new Set(added.flatMap((statement) => keysOf(statement.line)));
+          const kept = child.statements.slice(0, before).filter((statement) => !(ROLE_DEFAULTS.has(statement) && keysOf(statement.line).some((key) => keys.has(key))));
+          child.statements.splice(0, child.statements.length, ...kept, ...added);
           continue;
         }
         const said = normalizedPiece(piece);
@@ -1649,6 +1714,12 @@ function splitAnd(text: string): string[] {
 const accepted = new Map<string, boolean>();
 
 /** True when the block grammar accepts the line as exactly one statement. Cached: the same lines repeat. */
+/**
+ * A sentence one of the D-52 property templates owns, even when its value is
+ * wrong (`the cursor is a banana`): its own error says what is wrong.
+ */
+const OWNED = /^(?:the cursor is|the bullets are|the numbers are|the text has|it blends as|it is skewed by|it turns around its|the hue is|its changes take|the placeholder is|the first line is indented)\b/;
+
 export function accepts(line: string): boolean {
   const known = accepted.get(line);
   if (known !== undefined) return known;
@@ -1788,6 +1859,9 @@ export function rephrase(sentence: string): string[] | null {
   if ((m = /^(?:it has a background image|its background(?: image)? is|the background image is) ("[^"]+")$/.exec(s)) !== null) return [`has a ${m[1]} background image`];
   // the text is gray: the readable gray (see textColor)
   if ((m = /^(?:the text|its text|it) is (gray|grey)$/.exec(s)) !== null) return [`the text is ${textColor(m[1]!)}`];
+  // it has no padding / no gap between its children
+  if ((m = /^it has no (padding|margin)$/.exec(s)) !== null) return [`it has 0 ${m[1]}`];
+  if (/^it has no (?:gap|space) between (?:its )?children$/.test(s)) return ["it has 0 gap between children"];
   // it has some padding / plenty of padding / a little padding
   if ((m = /^it has (some|a little|a bit of|plenty of|a lot of|lots of) (padding|space inside|room inside)$/.exec(s)) !== null) {
     return [`it has ${m[1] === "a little" || m[1] === "a bit of" ? 8 : m[1] === "some" ? 16 : 48}px padding`];
@@ -1846,6 +1920,8 @@ export function normalizeMotion(sentence: string): string | null {
   const onHover = /^(.+?),? (?:on hover|when hovered|when you hover over it)$/.exec(s);
   if (onHover !== null && !onHover[1]!.startsWith("when ")) s = `when hovered, ${onHover[1]}`;
   const table: readonly [RegExp, string][] = [
+    [/^its children (?:appear|show up|come in) (?:one after another|one by one|one at a time)$/, "its children fade in one after another"],
+    [/^its children (?:appear|fade in) one by one$/, "its children fade in one after another"],
     [/^when hovered, it lifts$/, "when hovered, it lifts by 4px"],
     [/^when hovered, it (?:has|gets|plays) a sliding (?:animation|fill|effect)$/, "when hovered, a fill slides in from the left"],
     [/^when hovered, it shines$|^when hovered, it has a shine(?: effect)?$/, "when hovered, a shine sweeps across it"],

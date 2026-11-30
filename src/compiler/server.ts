@@ -317,7 +317,8 @@ import sys
 import traceback
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from wsgiref.simple_server import WSGIRequestHandler, make_server
+from socketserver import ThreadingMixIn
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ${name} as app  # noqa: E402
@@ -491,7 +492,18 @@ def application(environ, start_response):
     found = site_file(path)
     if found is None:
         return respond(start_response, "404 Not Found", "Not found", "text/plain; charset=utf-8")
-    return respond(start_response, "200 OK", found.read_bytes(), TYPES.get(found.suffix, "application/octet-stream"))
+    data = found.read_bytes()
+    kind = TYPES.get(found.suffix, "application/octet-stream")
+    # Safari plays video only from a server that answers byte ranges.
+    wanted = re.match(r"^bytes=(\\d*)-(\\d*)$", environ.get("HTTP_RANGE", "").strip())
+    if wanted is not None and (wanted.group(1) or wanted.group(2)):
+        size = len(data)
+        start = max(0, size - int(wanted.group(2))) if wanted.group(1) == "" else int(wanted.group(1))
+        end = size - 1 if wanted.group(1) == "" or wanted.group(2) == "" else min(int(wanted.group(2)), size - 1)
+        if start >= size or start > end:
+            return respond(start_response, "416 Range Not Satisfiable", b"", "text/plain", [("Content-Range", f"bytes */{size}")])
+        return respond(start_response, "206 Partial Content", data[start:end + 1], kind, [("Accept-Ranges", "bytes"), ("Content-Range", f"bytes {start}-{end}/{size}")])
+    return respond(start_response, "200 OK", data, kind, [("Accept-Ranges", "bytes")])
 
 
 class QuietHandler(WSGIRequestHandler):
@@ -499,10 +511,17 @@ class QuietHandler(WSGIRequestHandler):
         pass
 
 
+class ThreadingServer(ThreadingMixIn, WSGIServer):
+    """One thread per connection: Safari opens spare connections early, and a
+    server with one thread would wait on an idle one."""
+
+    daemon_threads = True
+
+
 if __name__ == "__main__":
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "3000"))
-    with make_server(host, port, application, handler_class=QuietHandler) as httpd:
+    with make_server(host, port, application, server_class=ThreadingServer, handler_class=QuietHandler) as httpd:
         print(f"Kadam server: http://{host}:{httpd.server_port}/", flush=True)
         httpd.serve_forever()
 `;
@@ -731,7 +750,21 @@ const server = createServer(async (request, response) => {
     return;
   }
   const body = await readFile(found);
-  response.writeHead(200, { ...SECURITY, "content-type": TYPES[extname(found)] ?? "application/octet-stream" }).end(request.method === "HEAD" ? undefined : body);
+  const type = TYPES[extname(found)] ?? "application/octet-stream";
+  // Safari plays video only from a server that answers byte ranges.
+  const range = /^bytes=(\\d*)-(\\d*)$/.exec(String(request.headers.range ?? "").trim());
+  if (range !== null && !(range[1] === "" && range[2] === "")) {
+    const start = range[1] === "" ? Math.max(0, body.length - Number(range[2])) : Number(range[1]);
+    const end = range[1] === "" || range[2] === "" ? body.length - 1 : Math.min(Number(range[2]), body.length - 1);
+    if (start >= body.length || start > end) {
+      response.writeHead(416, { ...SECURITY, "content-range": "bytes */" + body.length }).end();
+      return;
+    }
+    response.writeHead(206, { ...SECURITY, "content-type": type, "accept-ranges": "bytes", "content-range": "bytes " + start + "-" + end + "/" + body.length })
+      .end(request.method === "HEAD" ? undefined : body.subarray(start, end + 1));
+    return;
+  }
+  response.writeHead(200, { ...SECURITY, "content-type": type, "accept-ranges": "bytes" }).end(request.method === "HEAD" ? undefined : body);
 });
 
 server.listen(port, host, () => {

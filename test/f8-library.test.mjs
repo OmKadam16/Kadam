@@ -19,7 +19,7 @@ const file = (result, path) => String(result.files.find((f) => f.path === path)?
 test("every library component builds, with no warnings, from the package", () => {
   const result = build();
   assert.deepEqual(result.diagnostics.map((d) => `${d.code} ${d.message}`), []);
-  assert.deepEqual(libraryComponentNames(), ["Banner", "Card", "Feature", "FeatureGrid", "Hero", "NavBar", "PageFooter", "PricingPlan", "PricingTable", "Question", "Questions", "Testimonial"]);
+  assert.deepEqual(libraryComponentNames(), ["Banner", "Card", "Feature", "FeatureGrid", "FooterColumn", "Hero", "LogoCloud", "NavBar", "PageFooter", "PricingPlan", "PricingTable", "Question", "Questions", "Quote", "Stat", "Step", "Testimonial", "TimelineEntry"]);
   for (const name of libraryComponentNames()) assert.ok(MANIFEST.components[0].use.includes(name), `the fixture uses ${name}`);
   const home = file(result, "index.html");
   assert.match(home, /<h1 class="kdm-c-kadam-Hero-centered-title1-[a-z0-9]+ kdm-kind-main-heading"[^>]*>Ship pages you can read<\/h1>/);

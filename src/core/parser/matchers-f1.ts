@@ -46,7 +46,7 @@ function words(tokens: readonly Token[], ...expected: string[]): boolean {
 function stringAfter(
   tokens: readonly Token[],
   prefix: readonly string[],
-  type: "caption" | "media-source" | "captions" | "poster",
+  type: "caption" | "media-source" | "captions" | "poster" | "quote-source" | "tooltip",
   example: string,
 ): Body {
   if (!words(tokens, ...prefix)) return null;
@@ -63,6 +63,62 @@ function stringAfter(
 // the caption says "Plans"
 export const matchCaption = (tokens: readonly Token[]): Body =>
   stringAfter(tokens, ["the", "caption", "says"], "caption", 'the caption says "Plans"');
+
+// D-52: it is by "Maya, Patagonia 2025"  (a quote)
+export const matchQuoteSource = (tokens: readonly Token[]): Body =>
+  stringAfter(tokens, ["it", "is", "by"], "quote-source", 'it is by "Maya, Patagonia 2025"');
+
+// D-52: its tooltip says "Copy link"
+export const matchTooltip = (tokens: readonly Token[]): Body =>
+  stringAfter(tokens, ["its", "tooltip", "says"], "tooltip", 'its tooltip says "Copy link"');
+
+/** A plain number token (`40`, `0.5`, a bare `0`), or null. */
+function numberOf(token: Token | undefined): number | null {
+  if (token === undefined || (token.kind !== "number" && !(token.kind === "length" && /^-?\d+(\.\d+)?$/.test(token.text)))) return null;
+  const value = Number(token.text);
+  return Number.isFinite(value) ? value : null;
+}
+
+// D-52: it shows 40 of 100 | it shows 40%   (a progress bar)
+export function matchProgressValue(tokens: readonly Token[]): Body {
+  if (!(tokens[0]?.text.toLowerCase() === "it") || !(tokens[1]?.text.toLowerCase() === "shows")) return null;
+  const first = tokens[2];
+  if (first?.kind === "percentage" && tokens.length === 3) {
+    const value = Number(first.text.replace("%", ""));
+    if (!(value >= 0 && value <= 100)) return fail("a progress bar shows 0% to 100%", tokens, "for example: it shows 40%");
+    return ok({ type: "progress-value", value, max: 100, span: spanFromTokens(tokens) });
+  }
+  const value = numberOf(first);
+  if (value === null) return null;
+  const max = numberOf(tokens[4]);
+  if (!(tokens[3]?.text.toLowerCase() === "of") || max === null || tokens.length !== 5) return fail("a progress bar shows <number> of <number>", tokens, "for example: it shows 40 of 100");
+  if (!(max > 0 && value >= 0 && value <= max)) return fail(`${value} of ${max} is not a progress amount`, tokens, "the first number is from 0 up to the second, which is more than 0");
+  return ok({ type: "progress-value", value, max, span: spanFromTokens(tokens) });
+}
+
+// D-52: it goes from 0 to 100 | it starts at 50 | it moves in steps of 5   (a slider)
+export function matchRange(tokens: readonly Token[]): Body {
+  if (!(tokens[0]?.text.toLowerCase() === "it")) return null;
+  const span = spanFromTokens(tokens);
+  if ((tokens[1]?.text.toLowerCase() === "goes") && (tokens[2]?.text.toLowerCase() === "from")) {
+    const min = numberOf(tokens[3]);
+    const max = numberOf(tokens[5]);
+    if (min === null || max === null || !(tokens[4]?.text.toLowerCase() === "to") || tokens.length !== 6) return fail("a slider goes from <number> to <number>", tokens, "for example: it goes from 0 to 100");
+    if (!(max > min)) return fail(`a slider's end (${max}) must be more than its start (${min})`, tokens, "for example: it goes from 0 to 100");
+    return ok({ type: "range", min, max, span });
+  }
+  if (tokens[1]?.text.toLowerCase() === "starts" && (tokens[2]?.text.toLowerCase() === "at")) {
+    const value = numberOf(tokens[3]);
+    if (value === null || tokens.length !== 4) return fail("a slider starts at <number>", tokens, "for example: it starts at 50");
+    return ok({ type: "range-start", value, span });
+  }
+  if (tokens[1]?.text.toLowerCase() === "moves" && (tokens[2]?.text.toLowerCase() === "in") && tokens[3]?.text.toLowerCase() === "steps" && (tokens[4]?.text.toLowerCase() === "of")) {
+    const value = numberOf(tokens[5]);
+    if (value === null || tokens.length !== 6 || !(value > 0)) return fail("a slider moves in steps of <number more than 0>", tokens, "for example: it moves in steps of 5");
+    return ok({ type: "range-step", value, span });
+  }
+  return null;
+}
 
 // it plays "assets/intro.mp4"
 export const matchMediaSource = (tokens: readonly Token[]): Body =>
@@ -213,10 +269,27 @@ export function matchTextSpan(tokens: readonly Token[]): Body {
     // `code` and `underlined` are effects even when a theme has a color with that name.
     else if (rest[1]?.text.toLowerCase() === "code") effect = { type: "code" };
     else if (rest[1]?.text.toLowerCase() === "underlined") effect = { type: "underline" };
+    // D-52: superscript, subscript, small print and keyboard keys.
+    else if (rest[1]?.text.toLowerCase() === "raised") effect = { type: "raised" };
+    else if (rest[1]?.text.toLowerCase() === "lowered") effect = { type: "lowered" };
+    else if (rest[1]?.text.toLowerCase() === "small") effect = { type: "small" };
+    else if (rest[1]?.text.toLowerCase() === "keys" || rest[1]?.text.toLowerCase() === "key") effect = { type: "keys" };
     else {
       const color = readColor(rest[1]!);
       if (color !== null) effect = { type: "color", color };
     }
+  } else if (rest.length === 3 && (rest[0]?.text.toLowerCase() === "are" || rest[0]?.text.toLowerCase() === "is") && rest[1]?.text.toLowerCase() === "a" && rest[2]?.text.toLowerCase() === "key") {
+    effect = { type: "keys" };
+  } else if (rest.length === 3 && (rest[0]?.text.toLowerCase() === "stand" || rest[0]?.text.toLowerCase() === "stands") && rest[1]?.text.toLowerCase() === "for" && isString(rest[2]) && rest[2].value.trim() !== "") {
+    // D-52: an abbreviation and what it stands for.
+    effect = { type: "abbreviation", meaning: rest[2].value };
+  } else if (rest.length === 4 && (isAnyWord(rest[0], "are") || isKeyword(rest[0], "is")) && isKeyword(rest[1], "the")
+    && (rest[2]?.text.toLowerCase() === "date" || rest[2]?.text.toLowerCase() === "time") && isString(rest[3])) {
+    // D-52: a date or time machines can read: "2026-05-03", "18:30" or "2026-05-03T18:30".
+    if (!/^(?:\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?|\d{2}:\d{2})$/.test(rest[3].value)) {
+      return fail(`${JSON.stringify(rest[3].value)} is not a date or time`, [rest[3]], 'write it as "2026-05-03", "18:30" or "2026-05-03T18:30"');
+    }
+    effect = { type: "date", value: rest[3].value };
   } else if (
     (isKeyword(rest[0], "go") || isKeyword(rest[0], "goes")) &&
     isKeyword(rest[1], "to") &&
@@ -242,7 +315,7 @@ export function matchTextSpan(tokens: readonly Token[]): Body {
     return fail(
       `invalid inline span ${JSON.stringify(describeTokens(rest))}`,
       rest.length > 0 ? rest : tokens,
-      'use: are bold, are italic, are code, are underlined, are <color>, go to page "Title", or open "https://..." in a new tab',
+      'use: are bold, are italic, are code, are underlined, are raised, are lowered, are small, are keys, are <color>, stand for "...", are the date "2026-05-03", go to page "Title", or open "https://..." in a new tab',
     );
   }
   return ok({ type: "text-span", target: target.value, targetSpan: target.span, effect, span });
@@ -255,6 +328,10 @@ export const F1_FIELD_TYPES: Readonly<Record<string, FieldType>> = {
   times: "time",
   "web addresses": "url",
   "search terms": "search",
+  // D-52
+  colors: "color",
+  colours: "color",
+  files: "file",
 };
 
 export function matchF1FieldType(tokens: readonly Token[]): Body {

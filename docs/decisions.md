@@ -2061,3 +2061,74 @@ catalog of 2,095 families, `kadam fonts list|info|add`, the `fonts/` folder,
 builds, and the docs site's Fonts page. The `rounded`, `system` and
 `handwriting` system stacks are not added; a handwriting font's fallback is a
 handwriting stack.
+
+---
+
+### D-52 — Closing the gap with HTML and CSS: elements, properties, packages
+
+**Status:** Approved by the user on 2026-11-28 (HTML elements, CSS
+properties and library packages; Firefox testing left for later).
+
+**Problem.** `docs/coverage.md` lists what a hand-written site uses that Kadam
+cannot say. Each gap sends people to the `the css "..."` escape hatch or to
+another tool.
+
+**Proposal.** One sentence per feature, in the block form (below) and in
+paragraphs (the same words, capitalised, with a full stop). Each is checked
+like every other sentence: the wrong kind is `KDM3003`, a bad value `KDM3005`.
+
+*Elements*
+
+| Sentence | HTML |
+| --- | --- |
+| `a quote` with `the text says "..."` and `it is by "Maya, Patagonia"` | `<figure><blockquote>` with `<figcaption>` |
+| an image with `the caption says "..."` | `<figure>` with `<figcaption>` |
+| `a definition list` holding `a term` and `a definition` | `<dl>`, `<dt>`, `<dd>` |
+| `a progress bar` with `the label says "Upload"` and `it shows 40 of 100` | `<label>` and `<progress>` |
+| `a slider` with `the label says "Volume"`, `it goes from 0 to 100`, `it starts at 50`, `it moves in steps of 5` | `<label>` and `<input type="range">` |
+| a text field that `accepts passwords`, `search terms`, `times`, `colors` or `files` | `type="password"` and so on |
+| `its tooltip says "Copy link"` on a button or link | a `role="tooltip"` span shown on hover and focus, named by `aria-describedby` |
+| a new line (`\n`) in a paragraph's text | `<br>` |
+| `the words "2" are raised` / `are lowered` / `are small` / `are keys` | `<sup>`, `<sub>`, `<small>`, `<kbd>` |
+| `the words "CSS" stand for "Cascading Style Sheets"` | `<abbr title>` |
+| `the words "3 May" are the date 2026-05-03` | `<time datetime>` |
+
+*Properties*
+
+| Sentence | CSS |
+| --- | --- |
+| `the text has a soft shadow` (soft, medium, strong) / `the text has a 2px #00000040 shadow` | `text-shadow` |
+| `the cursor is a pointer` (pointer, hand, text, not allowed, grab, help, wait, move, zoom in) | `cursor` |
+| `the text does not wrap` / `the text is balanced` / `the text wraps neatly` | `white-space: nowrap` / `text-wrap: balance` / `pretty` |
+| `the word spacing is 2px` / `the first line is indented by 24px` | `word-spacing` / `text-indent` |
+| `the text is in small caps` / `the numbers are tabular` | `font-variant-caps` / `font-variant-numeric` |
+| `the bullets are squares` (discs, circles, squares, none, or a quoted mark) / `the numbers are roman` (roman, letters, numbers) | `list-style-type` |
+| `it is skewed by 10deg` / `it is flipped horizontally` / `it turns around its top left corner` | `transform: skew` / `scale: -1 1` / `transform-origin` |
+| `it is inverted` / `the hue is shifted by 90deg` | `filter: invert` / `hue-rotate` |
+| `it blends as multiply` (multiply, screen, overlay, darken, lighten, difference, color, luminosity) | `mix-blend-mode` |
+| `the selection color is #FFE08A` / `the accent color is green` (page) / `the placeholder is gray` (field) | `::selection`, `accent-color`, `::placeholder` |
+| `the page scrolls smoothly` | `scroll-behavior: smooth`, off under reduced motion |
+| `its changes take 300ms` | the duration of its hover, focus and press transitions |
+| `when printed, ...` before any statement allowed after `on phones,` | `@media print` |
+
+*Packages.* New library components (D-46): `MenuBar` (links in a row, a menu
+button on phones, no JavaScript), `Breadcrumbs`, `Stat`, `LogoCloud`,
+`Steps`, `Timeline`, `Quote`, `FooterColumn`.
+
+**Not included.** Custom keyframe animations, grid template areas, blend
+modes on backgrounds, `border-image`, Firefox testing.
+
+**Alternatives considered.** Raw CSS for everything (D-42 already allows it,
+but nothing is checked); a generic `the css property "x" is "y"` table (not
+English, and unchecked).
+
+**Implemented 2026-11-29.** Every element and property above, and six of the
+eight packages: `Quote`, `Stat`, `LogoCloud`, `Step`, `TimelineEntry`,
+`FooterColumn`. `Breadcrumbs` waits for a navigation bar with its own label and
+`MenuBar` for links in two places (see `docs/components.md`). A tooltip goes on
+a button or link only; the accent colour is a theme colour named `accent`, not
+a property. Testing in Safari's engine found and fixed four bugs that also hit
+real Safari users: field errors that never showed, no byte ranges for video,
+clicked buttons that never took focus (so dialogs could not give it back and
+Escape did not reach menus), and a one-thread Python server that stalled on
+Safari's spare connections.

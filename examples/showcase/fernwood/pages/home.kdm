@@ -1,0 +1,83 @@
+kadam 0.4
+
+The page is called "Fernwood".
+The page background is #FBF7F0.
+The page text is #2B2420.
+The page font is Inter.
+The heading font is Fraunces.
+The page fades in when it opens.
+
+Nav bar:
+    It sticks to the top. The background is #FBF7F0.
+    It has 16px padding on the top and bottom and 40px padding on the left and right.
+    The Fernwood mark shows "assets/mark.svg" on the left. It is 32px wide.
+    The word "Fernwood" in bold. The text is 20px. The font is Fraunces.
+    A NavLink says "Journeys".
+    A NavLink says "Journal".
+    A NavLink says "About".
+    A small #2F4A3A button with white text says "Plan a trip" on the right. It has fully rounded corners.
+    When hovered, a shine sweeps across it.
+
+Hero section, centered:
+    It has a background image "assets/hero.svg".
+    It has 160px padding on the top and bottom and 24px padding on the left and right.
+    It has 16px gap between children.
+    Text says "est. 2019". The font is Caveat. The text is 28px. The text is #FFF3E0.
+    A big heading says "Slow journeys to the edges of the map". The text is 64px. The text is white.
+    It appears word by word. The text is at most 18 characters wide.
+    White text, 20px, says "Small groups, local guides and the time to actually see a place." The text is at most 48 characters wide.
+    After that, a 32px gap.
+    A big white button with #2F4A3A text says "See the journeys". It has fully rounded corners. It has a soft shadow.
+    When hovered, a #F4C9A0 fill slides in from the left.
+
+Journeys section:
+    It has 96px padding on the top and bottom and 40px padding on the left and right.
+    A heading says "This season's journeys". The text is centered.
+    Gray text says "Six trips, each led by someone who grew up there." The text is centered.
+    After that, a 40px gap.
+    In 3 columns with 28px gap:
+        Its children appear one after another.
+        For each trip in trips:
+            A card:
+                It has a medium shadow. It has 16px rounded corners. It has no padding.
+                The background is white.
+                When hovered, it gets bigger.
+                The trip picture shows "{the picture of the trip}". It is decorative.
+                Body, stacked with 8px gap:
+                    It has 20px padding.
+                    Small #9C5F4B text says "{the place of the trip}". The text is uppercase.
+                    A small heading says "{the title of the trip}".
+                    Gray text says "{the summary of the trip}".
+                    Text says "{the days of the trip}". The font is JetBrains Mono. The text is 14px.
+
+Numbers section:
+    The background is #2F4A3A. The text is white.
+    It has 72px padding on the top and bottom and 40px padding on the left and right.
+    In 4 columns with 24px gap:
+        A Stat with the number "42" and the label "countries".
+        A Stat with the number "1,800" and the label "travellers".
+        A Stat with the number "12" and the label "max group size".
+        A Stat with the number "4.9" and the label "average rating".
+
+Story section, centered:
+    It has 96px padding on the top and bottom and 24px padding on the left and right.
+    It appears as you scroll.
+    A round picture of Maya shows "assets/avatar.svg". It is 88px wide.
+    White-ish quote:
+        It is at most 720px wide.
+        Text says "“We came for the mountains and stayed for the people. Every evening ended at someone's kitchen table.”" The font is Fraunces. The text is 28px. The text is italic. The text is centered.
+    Gray text says "Maya, Patagonia 2025". The text is centered.
+
+Letter section, centered:
+    The background is #F3EBDD.
+    It has 80px padding on the top and bottom and 24px padding on the left and right.
+    When the cursor moves over it, a #F4C9A0 glow follows the cursor.
+    A heading says "Letters from the road".
+    #5C5049 text says "One email a month. No spam, just stories and new trips."
+    Side by side with 12px gap:
+        An input labelled "Email address". It accepts email addresses.
+        A #2F4A3A button with white text says "Subscribe". It ripples when pressed.
+
+Footer:
+    It has 40px padding.
+    Small gray text says "© 2026 Fernwood Journeys. Made with Kadam." The text is centered.

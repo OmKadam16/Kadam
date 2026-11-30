@@ -1,0 +1,21 @@
+kadam 0.3
+
+// One step of a how-it-works list: its number, a title and a sentence (D-52).
+component Step takes a number as text, a title as text, a description as text {
+    step1 {
+        a container
+        it has 8px gap between children
+        number1 {
+            a badge
+            the text says "{$number}"
+        }
+        title1 {
+            a minor heading
+            the text says "{$title}"
+        }
+        description1 {
+            a paragraph
+            the text says "{$description}"
+        }
+    }
+}

@@ -109,9 +109,25 @@ export function checkContrast(page: PageIR): DiagnosticSpec[] {
     return resolve(background.color, mode) ?? "unknown";
   };
 
-  const textColor = (element: IrElement, mode: Mode): Rgb | null => {
+  // kadam 0.3: `the text is white` on a box is inherited by the text inside it.
+  const boxText = (element: IrElement, mode: Mode): Rgb | null | undefined => {
+    const scoped = mode === "dark" ? darkScope(element)?.authored.declarations : undefined;
+    const value = (scoped ?? []).concat(element.authored.declarations ?? []).find((d) => d.property === "color")?.value;
+    if (value === undefined) return undefined;
+    const token = /^var\(--kdm-color-([a-z0-9-]+)\)$/.exec(value)?.[1];
+    if (token !== undefined) return resolve({ kind: "token", value, token } as IrColor, mode);
+    return value.startsWith("#") ? parseHex(value) : NAMED_COLOR_HEX[value] === undefined ? null : parseHex(NAMED_COLOR_HEX[value]!);
+  };
+
+  const textColor = (element: IrElement, mode: Mode, ancestors: readonly IrElement[] = []): Rgb | null => {
     const typography = element.style.typography;
     if (typography === null) return null;
+    if (INHERITS_COLOR.has(element.kind) && element.authored.typography?.color === undefined && !(mode === "dark" && darkScope(element)?.authored.typography?.color !== undefined)) {
+      for (const ancestor of [...ancestors].reverse()) {
+        const inherited = boxText(ancestor, mode);
+        if (inherited !== undefined) return inherited;
+      }
+    }
     const scope = mode === "dark" ? darkScope(element) : undefined;
     if (scope?.authored.typography?.color !== undefined && scope.style.typography !== null) {
       return resolve(scope.style.typography.color, mode);
@@ -130,7 +146,7 @@ export function checkContrast(page: PageIR): DiagnosticSpec[] {
   const visit = (element: IrElement, ancestors: readonly IrElement[]): void => {
     if (element.text !== null && element.style.typography !== null) {
       for (const mode of modes) {
-        const text = textColor(element, mode);
+        const text = textColor(element, mode, ancestors);
         let background: Rgb | null = null;
         let unknown = false;
         for (const candidate of [element, ...[...ancestors].reverse()]) {
@@ -163,7 +179,14 @@ export function checkContrast(page: PageIR): DiagnosticSpec[] {
     for (const child of element.children) visit(child, [...ancestors, element]);
   };
   for (const element of page.elements) visit(element, []);
-  return warnings;
+  // A component used four times has one line to fix: say it once.
+  const seen = new Set<string>();
+  return warnings.filter((warning) => {
+    const key = `${warning.message}|${warning.span.file}|${warning.span.start.offset}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function darkScope(element: IrElement): IrScopedStyle | undefined {
@@ -181,3 +204,6 @@ function fontPx(element: IrElement): number | null {
 function flatten(elements: readonly IrElement[]): IrElement[] {
   return elements.flatMap((element) => [element, ...flatten(element.children)]);
 }
+
+/** Kinds whose base stylesheet says `color: inherit`; links and buttons keep their own. */
+const INHERITS_COLOR: ReadonlySet<string> = new Set(["main heading", "section heading", "minor heading", "small heading", "paragraph", "list item", "text field"]);

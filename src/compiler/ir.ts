@@ -266,6 +266,10 @@ export type IrTextSegment =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "break" }
   | { readonly type: "bold" | "italic" | "code" | "underline"; readonly text: string }
+  /** D-52: <sup>, <sub>, <small>, <kbd>. */
+  | { readonly type: "raised" | "lowered" | "small" | "keys"; readonly text: string }
+  | { readonly type: "abbreviation"; readonly text: string; readonly meaning: string }
+  | { readonly type: "date"; readonly text: string; readonly value: string }
   /** kadam 0.3: colored words; `className` names the page CSS rule that colors them. */
   | { readonly type: "color"; readonly text: string; readonly color: string; readonly className: string }
   /** D-50: a highlight that sweeps under the words; `className` names its rule. */
@@ -320,6 +324,10 @@ export interface IrFieldContent {
   readonly checked?: boolean;
   /** kadam 0.3 (F4): shown when the field is invalid after the user edits it. */
   readonly error?: string;
+  /** D-52: a slider's range. */
+  readonly range?: { readonly min: number; readonly max: number; readonly value: number; readonly step: number | null };
+  /** D-52: a progress bar's amount. */
+  readonly progress?: { readonly value: number; readonly max: number };
 }
 
 export interface IrAccessibility {
@@ -396,6 +404,12 @@ export interface IrElement {
   readonly template?: true;
   /** D-50: `it appears word by word`; the text is written as one span per word. */
   readonly wordByWord?: true;
+  /** D-52: a quote's `it is by "..."`. */
+  readonly quoteSource?: string;
+  /** D-52: an image's caption; the image is written as a figure. */
+  readonly figureCaption?: string;
+  /** D-52: `its tooltip says "..."`; `id` names the tooltip for aria-describedby. */
+  readonly tooltip?: { readonly id: string; readonly text: string };
   /** kadam 0.3 (F4 step 2): runtime attributes, emitted after data-kdm-id. */
   readonly attributes?: readonly (readonly [string, string])[];
   /** kadam 0.3 (F3) interaction states. */
@@ -423,6 +437,8 @@ export interface IrPageStyle {
   readonly autoDark?: true;
   /** D-51: `the page font is "Lora"`, as a full font-family stack. */
   readonly fontStack?: string;
+  /** D-52: `the page scrolls smoothly`. */
+  readonly smoothScroll?: true;
   /** D-51: `the heading font is "Playfair Display"`, as a full font-family stack. */
   readonly headingFontStack?: string;
 }

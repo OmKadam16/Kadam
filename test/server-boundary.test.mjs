@@ -147,7 +147,7 @@ test("target python writes the module and a standard-library WSGI server", () =>
   assert.match(server, /"home-signupForm": \("index\.html", "home-thanksNote", "home-sorryNote"\),/);
   // Only the standard library.
   const imports = [...server.matchAll(/^(?:from (\S+) import|import (\S+))/gm)].map((m) => (m[1] ?? m[2]).split(".")[0]);
-  assert.deepEqual([...new Set(imports)].sort(), ["__future__", "dataclasses", "json", "math", "os", "pathlib", "re", "shop", "sys", "traceback", "urllib", "wsgiref"]);
+  assert.deepEqual([...new Set(imports)].sort(), ["__future__", "dataclasses", "json", "math", "os", "pathlib", "re", "shop", "socketserver", "sys", "traceback", "urllib", "wsgiref"]);
   assert.match(server, /^def application\(environ, start_response\):$/m);
 });
 

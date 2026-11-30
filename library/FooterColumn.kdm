@@ -1,0 +1,16 @@
+kadam 0.3
+
+// A titled column of links for a site footer (D-52).
+component FooterColumn takes a title as text {
+    column1 {
+        a container
+        it has 10px gap between children
+        title1 {
+            a small heading
+            the text says "{$title}"
+        }
+        links1 {
+            a slot
+        }
+    }
+}
