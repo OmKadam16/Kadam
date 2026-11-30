@@ -323,6 +323,8 @@ interface Element {
   alias?: string;
   /** `For each product in products:` collects its body here. */
   repeat?: { readonly item: string; readonly source: string; readonly shaping: { line: string; span: Span }[] };
+  /** D-52: `On phones, its links fold into a menu.` (a navigation bar). */
+  foldsOnPhones?: Span;
 }
 
 /** A component made from a `For each` group, and the instance that repeats it. */
@@ -487,6 +489,39 @@ class Translator {
       if (verb === "hides" || verb === "closes") return `when clicked, hide ${quoted}`;
       return target.kind === "dialog" ? `when clicked, open dialog ${quoted}` : `when clicked, show ${quoted}`;
     };
+    // D-52: a folding navigation bar gets a Menu button on phones and keeps its links in a group it shows.
+    const fold = (element: Element): void => {
+      element.children.forEach(fold);
+      if (element.foldsOnPhones === undefined) return;
+      const span = element.foldsOnPhones;
+      const links = element.children.filter((child) => child.kind === "link" || (child.component !== undefined && /link/i.test(child.component)));
+      if (links.length === 0) {
+        this.#error("KDM3009", "this navigation bar has no links to fold into a menu", span, 'add links, for example: A link says "Docs". It goes to page "Docs".');
+        return;
+      }
+      const state = `${element.name}Open`;
+      const group: Element = {
+        name: this.#name(`${element.name}Links`, null, span), kind: "container", span, children: links,
+        statements: ["it arranges its children in a row", "it has 24px gap between children", "it centers its children vertically",
+          "on phones, it arranges its children in a column", "on phones, it is full width", `on phones, it is hidden unless ${state} is true`].map((line) => ({ line, span })),
+      };
+      const toggle: Element = {
+        name: this.#name(`${element.name}Menu`, null, span), kind: "button", span, children: [],
+        statements: ['the text says "Menu"', `when clicked, flip ${state}`, "on tablets, it is hidden", "on desktops, it is hidden", "it sits at the end"].map((line) => ({ line, span })),
+      };
+      const first = element.children.indexOf(links[0]!);
+      const rest = element.children.filter((child) => !links.includes(child));
+      rest.splice(Math.min(first, rest.length), 0, group);
+      rest.push(toggle);
+      element.children.splice(0, element.children.length, ...rest);
+      element.statements.push(
+        { line: `it remembers ${state}, a boolean that starts as false`, span },
+        { line: `when the Escape key is pressed, set ${state} to false`, span },
+      );
+      named.set(group.name.toLowerCase(), group);
+      named.set(toggle.name.toLowerCase(), toggle);
+    };
+    root.children.forEach(fold);
     for (const later of this.#later) {
       const target = find(later.target);
       if (target === undefined) this.#error("KDM3012", `nothing on this page is called "${later.target}"`, later.span, "name it first, for example with a header such as Menu:");
@@ -555,7 +590,7 @@ class Translator {
         && !element.statements.some((statement) => /^it is \S+ wide$|^it grows to fill the space$|^it is full width$/.test(statement.line))) {
         emit(`${pad}    it grows to fill the space`, element.span);
       }
-      const box = kind === "container" || element.kind === "card" || element.kind === "form" || element.kind === "list" || element.kind === "numbered list" || element.kind === "table";
+      const box = kind === "container" || element.kind === "card" || element.kind === "form" || element.kind === "article" || element.kind === "list" || element.kind === "numbered list" || element.kind === "table";
       if (box && element.component === undefined && stacked.has(element) && !inRow.has(element) && !inGrid.has(element) && !parentCentered.has(element)
         && !element.statements.some((statement) => /^it is (?:\S+ wide|full width|as wide as its content)$|^it grows to fill the space$/.test(statement.line))) {
         emit(`${pad}    it is full width`, element.span);
@@ -579,6 +614,16 @@ class Translator {
       if (parentCentered.has(element) && TEXT_KINDS.has(element.kind) && !element.statements.some((statement) => /^the text is (centered|left aligned|right aligned)$/.test(statement.line))) {
         emit(`${pad}    the text is centered`, element.span);
       }
+      // A badge in a centered group is centered too (badges hug the start of a column).
+      if (parentCentered.has(element) && element.kind === "badge" && !element.statements.some((statement) => statement.line === "it is centered")) {
+        emit(`${pad}    it is centered`, element.span);
+      }
+      // A section that says nothing about its spacing keeps its heading off what follows.
+      if (element.kind === "section" && element.component === undefined && element.children.length >= 2
+        && !element.statements.some((statement) => /gap between children$/.test(statement.line))
+        && !element.children.some((child) => child.statements.some((statement) => /^it has \S+ margin on the (top|left)$/.test(statement.line)))) {
+        emit(`${pad}    it has 16px gap between children`, element.span);
+      }
       // Links next to each other need room to tap (WCAG 2.2 target size): 8px unless a gap is said.
       if (element.kind !== "navigation bar" && element.component === undefined && element.children.filter((child) => child.kind === "link").length >= 2 && !element.statements.some((statement) => /gap between children$/.test(statement.line))) {
         emit(`${pad}    it has 8px gap between children`, element.span);
@@ -594,6 +639,20 @@ class Translator {
       }
       emit(`${pad}}`, element.span);
     };
+    // Where each thing stands (a row, a grid, a plain column, a centered group), known before
+    // the components made from `For each` groups are written, since their roots stand where their instances do.
+    const place = (element: Element): void => {
+      const row = element.kind === "navigation bar" || element.statements.some((statement) => statement.line === "it arranges its children in a row");
+      const grid = element.statements.some((statement) => / columns$/.test(statement.line) && statement.line.startsWith("it arranges"));
+      for (const child of element.children) {
+        if (row) inRow.add(child);
+        if (grid) inGrid.add(child);
+        if (element.centered === true) parentCentered.add(child);
+        if (!row && !grid && element.centered !== true) stacked.add(child);
+        place(child);
+      }
+    };
+    root.children.forEach(place);
     // Components made from `For each` groups: each field the lines read is a blank.
     const components: { name: string; text: string; lineSpans: (Span | null)[] }[] = [];
     for (const made of this.#made) {
@@ -610,6 +669,11 @@ class Translator {
         element.children.forEach(rewrite);
       };
       rewrite(made.root);
+      // The root stands where its instance stands: in a plain column it takes the full width, in a row or grid it does not.
+      if (stacked.has(made.instance)) stacked.add(made.root);
+      if (inRow.has(made.instance)) inRow.add(made.root);
+      if (inGrid.has(made.instance)) inGrid.add(made.root);
+      if (parentCentered.has(made.instance)) parentCentered.add(made.root);
       const body: Out = { lines: [], spans: [null] };
       sink = body;
       emit("kadam 0.3", made.span);
@@ -672,6 +736,9 @@ class Translator {
           this.#error("KDM1002", "a quote is opened on this line but never closed", span, "add the closing double quote", [{ label: closed, span, text: closed }]);
           continue;
         }
+        const errorsBefore = this.#diagnostics.length;
+        const childrenBefore = parent.children.length;
+        const statementsBefore = parent.statements.length;
         for (const piece of splitSentences(line.text, line.start)) {
           const result = this.#sentence(piece, parent, subject, top, gap);
           if (result.gap !== undefined) gap = result.gap;
@@ -679,6 +746,17 @@ class Translator {
             subject = result.element;
             gap = null;
           }
+        }
+        // Under a question, words without quotes that are not Kadam are its answer: say so, and offer the quotes.
+        const added = parent.statements.slice(statementsBefore);
+        const unknown = added.some((statement) => !statement.line.startsWith(REF) && !accepts(statement.line));
+        if (parent.kind === "expandable section" && !line.text.includes('"') && (this.#diagnostics.length > errorsBefore || unknown)) {
+          this.#diagnostics.splice(errorsBefore);
+          parent.children.splice(childrenBefore);
+          parent.statements.splice(statementsBefore);
+          const span = this.#span(line.start, line.start + line.text.length);
+          const quoted = JSON.stringify(line.text);
+          this.#error("KDM2001", "an answer goes in quotes", span, `write the answer as ${quoted}`, [{ label: quoted, span, text: quoted }]);
         }
       }
       paragraph = [];
@@ -1007,6 +1085,15 @@ class Translator {
   /** A sentence about an element: try the block sentences it can mean. */
   #describe(text: string, list: readonly Word[], span: Span, target: Element): void {
     const lower = list.map((word) => word.lower).join(" ");
+    // D-52: a navigation bar's links fold behind a Menu button on phones.
+    if (/^(?:on phones, )?its links (?:fold|collapse|go) into a menu(?: on phones)?$/.test(lower.replace(/ ,/g, ","))) {
+      if (target.kind !== "navigation bar") {
+        this.#error("KDM3003", "only a navigation bar's links fold into a menu", span, "write it under Nav bar:");
+        return;
+      }
+      target.foldsOnPhones = span;
+      return;
+    }
     // When clicked, it opens the menu. / It toggles the sign up dialog. / It closes the dialog.
     const reference = /^(?:when clicked, )?(?:it|clicking it) (opens and closes|shows and hides|toggles|opens|shows|reveals|displays|hides|closes|focuses|goes to|moves focus to) (?:the )?([a-z][a-z0-9 ]*)$/.exec(lowerFirstWords(text, list).replace(/ ,/g, ","));
     // A sentence the language already has (`it opens larger when clicked`) is never a reference.
@@ -1872,6 +1959,8 @@ export function rephrase(sentence: string): string[] | null {
   if ((m = /^(?:it has a background image|its background(?: image)? is|the background image is) ("[^"]+")$/.exec(s)) !== null) return [`has a ${m[1]} background image`];
   // the text is gray: the readable gray (see textColor)
   if ((m = /^(?:the text|its text|it) is (gray|grey)$/.exec(s)) !== null) return [`the text is ${textColor(m[1]!)}`];
+  // it is labelled "Breadcrumb" (a navigation bar)
+  if ((m = /^(?:it is labell?ed|its label is|it is called) ("[^"]+")$/.exec(s)) !== null) return [`the label says ${m[1]}`];
   // it has no padding / no gap between its children
   if ((m = /^it has no (padding|margin)$/.exec(s)) !== null) return [`it has 0 ${m[1]}`];
   if (/^it has no (?:gap|space) between (?:its )?children$/.test(s)) return ["it has 0 gap between children"];
@@ -1904,6 +1993,11 @@ export function rephrase(sentence: string): string[] | null {
   if ((m = /^on (phones|tablets|desktops|[a-z][a-z0-9-]* screens), (.+)$/.exec(s)) !== null) {
     const inner = rephrase(m[2]!);
     if (inner !== null) return inner.map((line) => `on ${m![1]}, ${line}`);
+  }
+  // In dark mode, ... / When printed, ...: the same rewrites inside the scope.
+  if ((m = /^(in dark mode|when printed), (.+)$/.exec(s)) !== null) {
+    const inner = rephrase(m[2]!) ?? (/^it has an? .+ background$/.test(m[2]!) ? [m[2]!.replace(/^it /, "")] : null);
+    if (inner !== null) return inner.map((line) => `${m![1]}, ${line}`);
   }
   // when hovered, it gets bigger / grows / shrinks; its background turns black
   if (/^when hovered, it (?:gets bigger|grows(?: a little)?|grows slightly|gets a little bigger)$/.test(s)) return ["when hovered, it scales to 105%"];
@@ -2051,6 +2145,15 @@ const BADGE_TINTS: Readonly<Record<string, readonly [string, string]>> = {
   pink: ["#FCE7F3", "#9D174D"],
   gray: ["#F3F4F6", "#374151"],
   grey: ["#F3F4F6", "#374151"],
+  indigo: ["#E0E7FF", "#3730A3"],
+  violet: ["#EDE9FE", "#5B21B6"],
+  teal: ["#CCFBF1", "#115E59"],
+  cyan: ["#CFFAFE", "#155E75"],
+  lime: ["#ECFCCB", "#3F6212"],
+  amber: ["#FEF3C7", "#92400E"],
+  brown: ["#F5E6D8", "#7C2D12"],
+  black: ["#111827", "#FFFFFF"],
+  white: ["#FFFFFF", "#111827"],
 };
 
 /**

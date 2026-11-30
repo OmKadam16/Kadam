@@ -2770,6 +2770,17 @@ It has 24px padding.
   a blank made. What you say replaces that part's default (a `___ number`
   starts at 32px and bold).
 
+**Navigation bars.** `On phones, its links fold into a menu.` on a navigation
+bar puts its links in a group that is a row on wider screens and, on phones,
+hidden behind a Menu button (it remembers a state, the button flips it, Escape
+closes it, and the button says whether it is open). `It is labelled "Main".`
+names a navigation bar (`aria-label`); a page with two or more navigation bars
+warns about each one with no label (`KDM3009`).
+
+**Questions.** Under `Is it free?`, the answer is text in quotes. Words
+without quotes that are not Kadam are one error, "an answer goes in quotes",
+whose fix adds the quotes.
+
 A few layout choices are made for you in a paragraph page, each undone by
 saying otherwise:
 
@@ -2778,6 +2789,15 @@ saying otherwise:
   line instead of off the screen.
 - In a row with a text field or dropdown, the field takes the space the others
   leave (and wraps below 12rem), and the row lines up on the bottom.
+- A section that says nothing about its spacing (no gap, no `After that`) has
+  16px between its children.
+- Boxes from a `For each` list stand where the list stands: in a plain column
+  each one (a card, an article, a box) takes the full width.
+- `In dark mode, ...` and `When printed, ...` take the same rewrites as
+  `On phones, ...` (`In dark mode, it has a white background.`).
+- A badge in a centered group is centered. Badge colours are tints: green,
+  red, yellow, orange, blue, purple, pink, gray, indigo, violet, teal, cyan,
+  lime, amber, brown, black and white.
 
 ### 17.3 File routes
 

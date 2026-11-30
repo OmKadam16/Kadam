@@ -1,0 +1,33 @@
+kadam 0.4
+
+The page is called "Field Notes".
+The page font is Source Serif 4.
+The heading font is Inter.
+The page is dark when the system is dark.
+
+Nav bar:
+    It is labelled "Main".
+    On phones, its links fold into a menu.
+    Text says "Field Notes". The text is bold.
+    A link says "Posts". It goes to page "Field Notes".
+    A link says "Stats". It goes to page "Stats".
+    A link says "Contact". It goes to page "Contact".
+
+Intro section:
+    It is at most 720px wide. It is centered. It has 64px padding on the top and bottom.
+    A big heading says "Notes from a small engineering team".
+    Gray text says "We write about tests, releases and meetings. One post a week."
+
+Posts section:
+    It is at most 720px wide. It is centered.
+    A heading says "Latest posts".
+    For each post in posts:
+        An article:
+            It has 24px padding on the top and bottom. It has a 1px #E5E7EB border on the bottom.
+            Small gray text says "{the date of the post} · {the minutes of the post}".
+            A small heading says "{the title of the post}".
+            Text says "{the summary of the post}".
+
+Footer:
+    It has 32px padding.
+    Small gray text says "© 2026 Field Notes". The text is centered.

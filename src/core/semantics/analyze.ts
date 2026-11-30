@@ -75,6 +75,23 @@ export function analyzeDocument(
     }
     // F4 step 2 (D-36): events and bindings name real elements and typed state.
     checkRuntime(page.elements, diagnostics, page.externals ?? []);
+    // D-52: two or more navigation bars need labels to be told apart.
+    const navs: ElementNode[] = [];
+    const findNavs = (list: readonly ElementNode[]): void => {
+      for (const element of list) {
+        if (builtinKind(element) === "navigation bar") navs.push(element);
+        findNavs(element.children);
+      }
+    };
+    findNavs(page.elements);
+    if (navs.length > 1) {
+      for (const nav of navs) {
+        if (findStatement(nav, "field-label") === null) {
+          diagnostics.warning("KDM3009", `${JSON.stringify(nav.name)} is one of ${navs.length} navigation bars on this page and has no label`, nav.nameSpan,
+            'give each a label, for example: the label says "Breadcrumb" (in paragraphs: It is labelled "Breadcrumb".)');
+        }
+      }
+    }
     for (const setting of page.settings) {
       if (setting.property === "share image" && options.hasSiteUrl !== true) {
         diagnostics.error(

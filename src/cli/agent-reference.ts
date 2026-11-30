@@ -72,6 +72,7 @@ export function agentReference(): string {
     `Nouns: ${vocabulary.nouns.join(", ")}.`,
     `Describing words, any order: ${vocabulary.sizes.join("/")}; ${vocabulary.styles.join("/")}; ${vocabulary.boxes.join("/")}; colour names or #hex; 18px is the text size. \`called x\` names a thing.`,
     "Sections: Nav bar: · Footer: · Side by side with 12px gap: · In 3 columns: · Stacked: · Hero section, centered: · Facts, a definition list:",
+    'A line in quotes is text: "Plain words." A question ending in ? with indented lines under it opens to its answer: `Is it free?` then `    "Yes, for one project."`',
     "",
     "## Components",
     'components.kdm: `A Feature is a card with a ___ title and a ___ description.` Use: `A Feature with the title "Fast" and the description "...".` Change one: `A Feature, but blue, with ...`.',

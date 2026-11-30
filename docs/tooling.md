@@ -135,14 +135,19 @@ runs commands by handle, answering in short text instead of screenshots:
 | `open /route` | loads a page and reports any problems (`outline` prints its structure) |
 | `click x`, `hover x`, `type x "words"`, `press Escape` | acts on an element by handle; reports what changed, and whether a click did what the source says |
 | `width 390`, `back` | changes the window width, or goes back |
-| `check` | problems as text: sideways scrolling, crowded or covered controls, controls off the screen, pictures that did not load |
+| `check` | problems as text: sideways scrolling, crowded or covered controls, controls off the screen, pictures that did not load or are stretched, text cut off by a box, text drawn over other text |
 | `outline` | the outline of the page that is open |
 | `look x` | saves a small picture of one element, for when a picture is really needed |
 
 Commands come from `--do` (separated by `;`), from `--script file`, or one per
-line on standard input. Drive never follows a link to another site, and it runs
-with reduced motion so every step settles at once. It exits with 1 when any
-step reports a problem or cannot be done.
+line on standard input. It runs with reduced motion so every step settles at
+once, and exits with 1 when any step reports a problem or cannot be done.
+
+Nothing leaves the site: every request to another site is stopped and
+reported (`it tried to open POST https://example.com/contact (another site;
+stopped)`), and the page stays where it was. Pressing a form's submit button,
+or Enter in one of its fields, says which fields stop it and why:
+`not sent: email (Enter an email address like you@example.com)`.
 
 ### `kadam mcp`: the tools inside the agent
 

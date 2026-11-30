@@ -83,6 +83,7 @@ hero1 {
 | `Step` | a numbered step: badge, title, sentence (D-52) | | |
 | `TimelineEntry` | a date, a title and a sentence on a line (D-52) | | |
 | `FooterColumn` | a titled column of footer links (D-52) | links | |
+| `Breadcrumbs` | a labelled navigation bar: links to the pages above, then this page (D-52) | trail | |
 
 - Library components are `kadam 0.3` and need a `kadam 0.3` project.
 - Colours are neutral and follow dark mode; components that have an action
@@ -98,9 +99,8 @@ hero1 {
   suite checks with axe in light and dark mode at 360px and 1280px, for
   sideways overflow, and by keyboard.
 - Not yet: `Tabs` and `Modal` need state inside a component, which is not
-  designed yet. `Breadcrumbs` needs a navigation bar with its own label (two
-  navs on a page must be told apart), and `MenuBar` (a row on desktop, a menu
-  button on phones) needs its links in two places, which one slot cannot do.
+  designed yet. A phone menu is a sentence on any navigation bar instead of a
+  component: `On phones, its links fold into a menu.`
 - In a paragraph page, a component with a slot is a header:
   `A LogoCloud with the title "Trusted by":` and the indented lines under it
   fill the slot.

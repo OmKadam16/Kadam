@@ -62,3 +62,18 @@ test("kadam drive: by name, with what changed and what the source expected", { s
   assert.match(out, /no problems on \/ at 390px/);
   assert.equal(run.status, 1, "an unknown name fails the run");
 });
+
+test("kadam drive check: stretched pictures, cut-off text and overlapping text", { skip: findChrome() === null ? "no Chrome on this machine" : false, timeout: 120000 }, () => {
+  const out = kadam("drive", "test/fixtures/drive-problems", "--do", "check").stdout;
+  assert.match(out, /problem: image1 is stretched \(drawn 4\.00 wide per tall, the picture is 1\.50\)/);
+  assert.match(out, /problem: text1's text is cut off by tiny1/);
+  assert.match(out, /problem: heading1 overlaps badge1/);
+});
+
+test("kadam drive: a form says why it is not sent, and nothing leaves the site", { skip: findChrome() === null ? "no Chrome on this machine" : false, timeout: 120000 }, () => {
+  const run = kadam("drive", "examples/showcase/fieldnotes", "--do", 'open /contact/; click button1; type field1 "Ada"; type field2 "ada@example.com"; type textArea1 "A message that is long enough to send."; click button1; check');
+  const out = run.stdout;
+  assert.match(out, /> click button1\n  focus on field1\n  not sent: field1 \(.+\), field2 \(Enter an email address like you@example\.com\), textArea1 \(.+\)/);
+  assert.match(out, /it tried to open POST https:\/\/example\.com\/contact \(another site; stopped\)/);
+  assert.match(out, /no problems on \/contact\/ at 1280px/);
+});

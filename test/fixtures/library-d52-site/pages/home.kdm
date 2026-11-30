@@ -2,6 +2,10 @@ kadam 0.4
 
 The page is called "Library".
 
+A Breadcrumbs with the current "Library":
+    A link says "Home". It goes to page "Library".
+    A link says "Docs". It goes to page "Library".
+
 Intro section:
     It has 48px padding. It has 32px gap between children.
     A big heading says "New library components".

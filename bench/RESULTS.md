@@ -12,12 +12,12 @@ Checking is 6 browser steps (open, act, change width, check). Learning is the co
 
 | | Learn | Write | Read | 3 edits | Check | Whole loop |
 | --- | --: | --: | --: | --: | --: | --: |
-| Kadam paragraphs | 1645 | 1031 | 459 | 158 | 168 (drive) | **3461** |
-| Kadam blocks | 1645 | 1679 | 442 | 237 | 161 (drive) | **4164** |
+| Kadam paragraphs | 1697 | 1031 | 459 | 158 | 182 (drive) | **3527** |
+| Kadam blocks | 1697 | 1679 | 442 | 237 | 161 (drive) | **4216** |
 | Tailwind, checked with screenshots | 0 | 1928 | 1928 | 257 | 8550 | **12663** |
 | Tailwind, checked with an accessibility tree | 0 | 1928 | 1928 | 257 | 2344 | **6457** |
 
-Kadam paragraphs costs **27%** of Tailwind checked with screenshots, and **54%** of Tailwind checked with an accessibility tree.
+Kadam paragraphs costs **28%** of Tailwind checked with screenshots, and **55%** of Tailwind checked with an accessibility tree.
 Without the one-time cost of learning: **14%** and **28%**.
 
 ## Fernwood (marketing: fonts, image cards from data, motion, form)
@@ -26,12 +26,12 @@ Checking is 6 browser steps (open, act, change width, check). Learning is the co
 
 | | Learn | Write | Read | 3 edits | Check | Whole loop |
 | --- | --: | --: | --: | --: | --: | --: |
-| Kadam paragraphs | 2470 | 1610 | 429 | 197 | 125 (drive) | **4831** |
+| Kadam paragraphs | 2522 | 1610 | 429 | 197 | 164 (drive) | **4922** |
 | Tailwind, checked with screenshots | 0 | 3670 | 3670 | 291 | 8550 | **16181** |
 | Tailwind, checked with an accessibility tree | 0 | 3670 | 3670 | 291 | 4008 | **11639** |
 
 Kadam paragraphs costs **30%** of Tailwind checked with screenshots, and **42%** of Tailwind checked with an accessibility tree.
-Without the one-time cost of learning: **15%** and **20%**.
+Without the one-time cost of learning: **15%** and **21%**.
 
 ## What this does not measure
 

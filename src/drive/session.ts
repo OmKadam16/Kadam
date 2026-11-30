@@ -34,6 +34,8 @@ interface Expected {
 
 /** What the page looks like to an agent, compared before and after each step. */
 interface Observation {
+  /** Fields a browser would not send, with what it says, e.g. ["email", "Enter an email address."]. */
+  readonly invalid: readonly (readonly [string, string])[];
   readonly path: string;
   readonly focus: string | null;
   readonly dialogs: readonly string[];
@@ -75,7 +77,16 @@ window.__kdm = {
       if (node.tagName === "DETAILS") expanded[handle] = String(node.open);
     }
     const active = document.activeElement && document.activeElement !== document.body ? window.__kdm.handle(document.activeElement) : null;
+    const invalid = [];
+    for (const control of document.querySelectorAll("input, select, textarea")) {
+      if (control.checkValidity()) continue;
+      const handle = window.__kdm.handle(control);
+      const error = control.parentElement && control.parentElement.querySelector(".kdm-field-error");
+      const said = error && window.__kdm.shown(error) ? error.textContent : control.validationMessage;
+      if (handle) invalid.push([handle, said]);
+    }
     return {
+      invalid,
       path: location.pathname + location.hash,
       focus: active,
       dialogs: [...document.querySelectorAll("dialog[open]")].map((dialog) => window.__kdm.handle(dialog)).filter(Boolean),
@@ -113,7 +124,51 @@ window.__kdm = {
       const middle = document.elementFromPoint(Math.min(Math.max(box.left + box.width / 2, 0), width - 1), Math.min(Math.max(box.top + box.height / 2, 0), window.innerHeight - 1));
       if (box.top >= 0 && box.bottom <= window.innerHeight && middle && middle !== node && !node.contains(middle) && !middle.contains(node)) out.push(name + " is covered by " + (window.__kdm.handle(middle) || middle.tagName.toLowerCase()));
     }
-    for (const image of document.images) if (image.complete && image.naturalWidth === 0 && window.__kdm.shown(image)) out.push((window.__kdm.handle(image) || "an image") + " did not load (" + image.getAttribute("src") + ")");
+    for (const image of document.images) {
+      if (!window.__kdm.shown(image)) continue;
+      const name = window.__kdm.handle(image) || "an image";
+      if (image.complete && image.naturalWidth === 0) { out.push(name + " did not load (" + image.getAttribute("src") + ")"); continue; }
+      // A picture drawn at another shape than its own, with nothing cropping it, is stretched.
+      const fit = getComputedStyle(image).objectFit;
+      const box = image.getBoundingClientRect();
+      if (image.naturalWidth > 0 && box.width > 0 && box.height > 0 && (fit === "fill" || fit === "")) {
+        const drawn = box.width / box.height, own = image.naturalWidth / image.naturalHeight;
+        if (Math.abs(drawn / own - 1) > 0.05) out.push(name + " is stretched (drawn " + drawn.toFixed(2) + " wide per tall, the picture is " + own.toFixed(2) + "); keep its shape or let it fill its box");
+      }
+    }
+    // Text cut off: words that run past a box that hides what does not fit (not one that scrolls),
+    // unless an ellipsis or a line limit says it is on purpose.
+    const texts = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdm.shown(node) && !node.closest(".kdm-tooltip")
+      && [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim() !== ""));
+    for (const node of texts) {
+      const style = getComputedStyle(node);
+      if (style.textOverflow === "ellipsis" || (style.webkitLineClamp !== "none" && style.webkitLineClamp !== "")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const words = range.getBoundingClientRect();
+      for (let box = node; box && box !== document.body; box = box.parentElement) {
+        const clip = getComputedStyle(box);
+        if (!["hidden", "clip"].includes(clip.overflowX) && !["hidden", "clip"].includes(clip.overflowY)) continue;
+        const edge = box.getBoundingClientRect();
+        if (words.bottom > edge.bottom + 1 || words.right > edge.right + 1) {
+          out.push((window.__kdm.handle(node) || node.tagName.toLowerCase()) + "'s text is cut off by " + (box === node ? "its own box" : window.__kdm.handle(box) || "a box around it"));
+          break;
+        }
+      }
+    }
+    // Text drawn over other text.
+    const leaves = texts.filter((node) => node.textContent.trim() !== "" && !texts.some((other) => other !== node && node.contains(other)));
+    const boxes = leaves.map((node) => [node, node.getBoundingClientRect()]);
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, ra] = boxes[i], [b, rb] = boxes[j];
+        if (a.contains(b) || b.contains(a)) continue;
+        const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (w <= 2 || h <= 2) continue;
+        const smaller = Math.min(ra.width * ra.height, rb.width * rb.height);
+        if (smaller > 0 && (w * h) / smaller > 0.2) out.push((window.__kdm.handle(a) || a.tagName.toLowerCase()) + " overlaps " + (window.__kdm.handle(b) || b.tagName.toLowerCase()));
+      }
+    }
     return [...new Set(out)];
   },
 };
@@ -128,6 +183,10 @@ export class DriveSession {
   #page: ChromePage | null = null;
   #current: PageIR | null = null;
   #width = 1280;
+  /** Requests to other sites, blocked since the last step. */
+  #blocked: string[] = [];
+  /** The last step pressed a submit button or Enter in a form. */
+  #sending = false;
   readonly #lookDirectory: string;
 
   constructor(pages: readonly PageIR[], files: readonly OutputFile[], lookDirectory: string) {
@@ -154,6 +213,20 @@ export class DriveSession {
     this.#page = await this.#chrome.page();
     await this.#page.send("Page.enable");
     await this.#page.send("Runtime.enable");
+    // Never reach another site: a request that leaves this one is stopped and reported.
+    this.#page!.on("Fetch.requestPaused", (params) => {
+      const request = params.request as { url: string; method: string };
+      const id = String(params.requestId);
+      if (request.url.startsWith(this.#origin) || /^(data|blob|about):/.test(request.url)) {
+        void this.#page!.send("Fetch.continueRequest", { requestId: id });
+      } else {
+        this.#blocked.push(`${request.method === "GET" ? "" : `${request.method} `}${request.url}`);
+        // A page load answered with 204 No Content leaves the browser where it was.
+        if (params.resourceType === "Document") void this.#page!.send("Fetch.fulfillRequest", { requestId: id, responseCode: 204, responseHeaders: [] });
+        else void this.#page!.send("Fetch.failRequest", { requestId: id, errorReason: "BlockedByClient" });
+      }
+    });
+    await this.#page!.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
     await this.#setWidth(this.#width);
   }
 
@@ -311,6 +384,7 @@ export class DriveSession {
     const at = await this.#target(handle!);
     if (typeof at === "string") return [`cannot click ${handle}: ${at}`];
     const before = await this.#observe();
+    this.#sending = await this.#page!.evaluate<boolean>(`(() => { const node = window.__kdm.node(${JSON.stringify(handle)}); return !!node && node.matches("button[type=submit], input[type=submit]") && !!node.form; })()`);
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
       await this.#page!.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
     }
@@ -349,6 +423,7 @@ export class DriveSession {
     const chosen = keys[key ?? ""];
     if (chosen === undefined) return [`press takes ${Object.keys(keys).join(", ")}`];
     const before = await this.#observe();
+    this.#sending = chosen.key === "Enter" && await this.#page!.evaluate<boolean>("!!(document.activeElement && document.activeElement.form && document.activeElement.matches('input'))");
     await this.#page!.send("Input.dispatchKeyEvent", { type: "keyDown", key: chosen.key, code: chosen.code, windowsVirtualKeyCode: chosen.keyCode, ...(chosen.key === "Enter" ? { text: "\r" } : {}) });
     await this.#page!.send("Input.dispatchKeyEvent", { type: "keyUp", key: chosen.key, code: chosen.code, windowsVirtualKeyCode: chosen.keyCode });
     return this.#after(before, null);
@@ -432,6 +507,10 @@ export class DriveSession {
 
   #describe(before: Observation, after: Observation, expected: Expected | null): string[] {
     const lines: string[] = [];
+    // Pictures and fonts from other sites are not news; pages and form posts are.
+    const leaving = this.#blocked.filter((url) => !/\.(?:png|jpe?g|gif|webp|avif|svg|woff2?|ttf|css|js)(?:\?|$)/i.test(url));
+    this.#blocked = [];
+    for (const url of [...new Set(leaving)]) lines.push(`it tried to open ${url} (another site; stopped)`);
     if (after.path !== before.path) lines.push(`now at ${after.path}${this.#current !== null ? ` "${this.#current.title}"` : ""}`);
     for (const dialog of after.dialogs) if (!before.dialogs.includes(dialog)) lines.push(`dialog ${dialog} opened`);
     for (const dialog of before.dialogs) if (!after.dialogs.includes(dialog)) lines.push(`dialog ${dialog} closed`);
@@ -444,6 +523,11 @@ export class DriveSession {
       for (const [handle, value] of Object.entries(after.values)) if (before.values[handle] !== value) lines.push(`${handle} is now ${JSON.stringify(value)}`);
     }
     if (after.focus !== before.focus && after.focus !== null) lines.push(`focus on ${after.focus}`);
+    // A form the browser would not send: say which fields and why.
+    if (this.#sending && after.path === before.path && after.invalid.length > 0) {
+      lines.push(`not sent: ${after.invalid.map(([handle, said]) => `${handle} (${said})`).join(", ")}`);
+    }
+    this.#sending = false;
     if (expected !== null) {
       const met = (expected.path === undefined || after.path === expected.path || `${after.path}/` === expected.path)
         && (expected.dialog === undefined || after.dialogs.includes(expected.dialog))

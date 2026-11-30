@@ -1,0 +1,21 @@
+kadam 0.4
+
+The page is called "Stats".
+The page font is Source Serif 4.
+The heading font is Inter.
+The page is dark when the system is dark.
+
+Nav bar:
+    It is labelled "Main".
+    A link says "Posts". It goes to page "Field Notes".
+    A link says "Stats". It goes to page "Stats".
+
+Stats section:
+    It is at most 720px wide. It is centered. It has 64px padding on the top and bottom.
+    A big heading says "Reader numbers".
+    A table:
+        The caption says "Readers per month".
+        A header row says "Month", "Readers", "Change".
+        A row says "September", "1,204", "+8%".
+        A row says "October", "1,388", "+15%".
+        A row says "November", "1,512", "+9%".

@@ -556,8 +556,8 @@ function checkCapability(
       }
       return;
     case "field-label":
-      // D-52: a progress bar is named by its label too.
-      if (kindName === "progress bar") return;
+      // D-52: a progress bar is named by its label too, and a navigation bar (`aria-label`).
+      if (kindName === "progress bar" || kindName === "navigation bar") return;
       if (!FORM_CONTROLS.has(kindName)) {
         reject("field statements apply to text field, text area, checkbox, dropdown, radio group, slider, and progress bar");
       }

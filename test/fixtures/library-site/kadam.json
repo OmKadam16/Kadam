@@ -22,7 +22,8 @@
         "Quote",
         "Stat",
         "Step",
-        "TimelineEntry"
+        "TimelineEntry",
+        "Breadcrumbs"
       ]
     }
   ],

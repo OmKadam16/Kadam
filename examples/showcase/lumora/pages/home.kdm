@@ -1,0 +1,57 @@
+kadam 0.4
+
+The page is called "Lumora".
+The page font is Inter.
+The page background is white.
+
+Nav bar:
+    It sticks to the top. It has 16px padding on the top and bottom and 32px padding on the left and right.
+    On phones, its links fold into a menu.
+    The Lumora logo shows "assets/logo.svg". It is 28px wide.
+    A link says "Product". It goes to page "Lumora".
+    A link says "Pricing". It goes to page "Lumora".
+    A link says "Docs". It goes to page "Lumora".
+    A small black pill button says "Sign in" on the right.
+
+Hero section, centered:
+    It has 120px padding on the top and 80px padding on the bottom.
+    A small indigo badge says "New: AI review".
+    A big heading says "Review every pull request in seconds". The text is 56px. The text is at most 20 characters wide.
+    Gray text, 20px, says "Lumora reads your diff, runs your tests and leaves comments your team would write."
+    After that, a 32px gap.
+    Side by side with 12px gap:
+        A big indigo pill button says "Start free".
+        A big white pill button with black text says "Book a demo". It has a 1px #E5E7EB border.
+
+Features section:
+    It has 96px padding on the top and bottom and 32px padding on the left and right.
+    A heading says "Why teams switch". The text is centered.
+    In 3 columns with 24px gap:
+        A Feature with the title "Fast" and the description "Comments arrive before your coffee does.".
+        A Feature with the title "Careful" and the description "It never approves its own changes.".
+        A Feature with the title "Private" and the description "Your code never leaves your cloud.".
+
+Pricing section:
+    It has 96px padding on the top and bottom and 32px padding on the left and right. The background is #F9FAFB.
+    A heading says "Simple pricing". The text is centered.
+    In 3 columns with 24px gap:
+        For each plan in plans:
+            A card:
+                It has 32px padding.
+                A small heading says "{the name of the plan}".
+                A big heading says "{the price of the plan}".
+                Gray text says "{the period of the plan}".
+                Text says "{the pitch of the plan}".
+                A black pill button says "{the action of the plan}".
+
+Questions section:
+    It has 96px padding. It is at most 720px wide. It is centered.
+    A heading says "Questions".
+    Does Lumora store my code?
+        "No. It reads the diff in your own cloud and keeps nothing."
+    Which languages does it know?
+        "Every language your tests run in."
+
+Footer:
+    It has 48px padding. The background is #111827. The text is white.
+    Text says "© 2026 Lumora".

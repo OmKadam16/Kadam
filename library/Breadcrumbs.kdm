@@ -1,0 +1,20 @@
+kadam 0.3
+
+// The way to this page: links to the pages above it, then this page (D-52).
+component Breadcrumbs takes a current as text {
+    crumbs1 {
+        a navigation bar
+        the label says "Breadcrumb"
+        has no background
+        it has 12px gap between children
+        trail1 {
+            a slot
+        }
+        current1 {
+            a paragraph
+            the text says "{$current}"
+            the text is 14px
+            the text is bold
+        }
+    }
+}

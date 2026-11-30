@@ -1,0 +1,24 @@
+kadam 0.4
+
+The page is called "Contact".
+The page font is Source Serif 4.
+The heading font is Inter.
+The page is dark when the system is dark.
+
+Nav bar:
+    It is labelled "Main".
+    A link says "Posts". It goes to page "Field Notes".
+    A link says "Contact". It goes to page "Contact".
+
+Contact section:
+    It is at most 560px wide. It is centered. It has 64px padding on the top and bottom.
+    A big heading says "Write to us".
+    A form:
+        It sends to "https://example.com/contact".
+        An input labelled "Your name". It is required.
+        An input labelled "Email". It accepts email addresses. It is required.
+        The error says "Enter an email address like you@example.com".
+        A text area labelled "Message". It is required. It is at least 20 characters.
+        A checkbox labelled "Send me new posts".
+        A black button says "Send". It submits the form.
+        In dark mode, it has a white background. In dark mode, the text is black.

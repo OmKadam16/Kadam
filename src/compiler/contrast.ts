@@ -144,6 +144,33 @@ export function checkContrast(page: PageIR): DiagnosticSpec[] {
 
   const warnings: DiagnosticSpec[] = [];
   const visit = (element: IrElement, ancestors: readonly IrElement[]): void => {
+    // A button with a clear edge in light mode can lose it in dark mode (a black button on a dark page).
+    // Only that case warns: a soft button that is pale on purpose is the author's choice.
+    if (element.kind === "button" && element.style.border.kind === "none" && modes.includes("dark")) {
+      const edge = (mode: Mode): number | null => {
+        const fill = ownBackground(element, mode);
+        if (fill === "none" || fill === "unknown") return null;
+        let behind: Rgb | null | "unknown" = null;
+        for (const candidate of [...ancestors].reverse()) {
+          const own = ownBackground(candidate, mode);
+          if (own === "none") continue;
+          behind = own;
+          break;
+        }
+        if (behind === null) behind = pageBackground(mode);
+        return behind === null || behind === "unknown" ? null : contrastRatio(fill, behind);
+      };
+      const light = edge("light");
+      const dark = edge("dark");
+      if (light !== null && dark !== null && light >= 1.3 && dark < 1.3) {
+        warnings.push({
+          code: "KDM3039",
+          message: `${element.name}'s background is almost the colour behind it in dark mode (${dark.toFixed(2)}:1), so the button has no visible edge there`,
+          span: element.nameSpan,
+          hint: "give it another background in dark mode (in dark mode, has a white background) or a border",
+        });
+      }
+    }
     if (element.text !== null && element.style.typography !== null) {
       for (const mode of modes) {
         const text = textColor(element, mode, ancestors);

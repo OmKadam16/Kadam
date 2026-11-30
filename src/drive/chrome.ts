@@ -63,6 +63,13 @@ export class ChromePage {
     return new Promise((resolve, reject) => this.#waiting.set(id, { resolve, reject }));
   }
 
+  /** Calls `listener` for every event `method`. */
+  on(method: string, listener: (params: Record<string, unknown>) => void): void {
+    const listeners = this.#listeners.get(method) ?? new Set<Listener>();
+    this.#listeners.set(method, listeners);
+    listeners.add(listener);
+  }
+
   once(method: string, timeout = 5000): Promise<Record<string, unknown> | null> {
     return new Promise((resolve) => {
       const listeners = this.#listeners.get(method) ?? new Set<Listener>();

@@ -100,13 +100,18 @@ function actionOf(element: IrElement, page: PageIR, names: ReadonlyMap<string, s
       case "open-dialog": return `${when}: open ${target(effect.target)}`;
       case "close-dialog": return `${when}: close the dialog`;
       case "focus": return `${when}: focus ${target(effect.target)}`;
-      case "set": return `${when}: set ${effect.key} to ${JSON.stringify(effect.value)}`;
-      case "flip": return `${when}: flip ${effect.key}`;
-      case "add": return `${when}: add ${effect.amount} to ${effect.key}`;
+      case "set": return `${when}: set ${stateName(effect.key)} to ${JSON.stringify(effect.value)}`;
+      case "flip": return `${when}: flip ${stateName(effect.key)}`;
+      case "add": return `${when}: add ${effect.amount} to ${stateName(effect.key)}`;
       default: return `${when}: ${effect.type}`;
     }
   }));
   return said.length === 0 ? "" : ` (${said.join("; ")})`;
+}
+
+/** A state key is `owner.name` inside the compiler; the agent knows it by its name. */
+function stateName(key: string): string {
+  return key.slice(key.lastIndexOf(".") + 1);
 }
 
 function layoutOf(element: IrElement): string {

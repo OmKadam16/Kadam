@@ -32,7 +32,8 @@ but an escape hatch is not coverage.
 | br inside text | Yes | a new line in the text |
 | address | **No** | contact details |
 | tooltip | Yes | D-52: on a button or link |
-| breadcrumbs, tabs, carousel, phone menu | Partly | library: Breadcrumbs needs a labelled nav; Tabs needs state in components; MenuBar needs two slots |
+| breadcrumbs, phone menu | Yes | `Breadcrumbs`; `On phones, its links fold into a menu.` |
+| tabs, carousel | **No** | Tabs need state inside components |
 
 ## CSS
 

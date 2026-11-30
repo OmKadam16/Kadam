@@ -428,7 +428,7 @@ function lowerElement(element: ElementNode, context: LowerContext, parent: F2Par
     ...(states.length === 0 ? {} : { states, stateTransitions: transitions }),
     ...(rules.length === 0 ? {} : { rules }),
     ...(loops.length === 0 ? {} : { loops }),
-    ...(runtimeAttributes === undefined ? {} : { attributes: runtimeAttributes }),
+    ...navigationLabel(element, kind, runtimeAttributes),
     ...(element.runtimeList === undefined ? {} : { template: true as const }),
     ...embedOf(element),
     ...(element.statements.some((statement) => statement.type === "text-effect" && statement.effect === "words") ? { wordByWord: true as const } : {}),
@@ -1558,4 +1558,11 @@ function embedOf(element: ElementNode): { embed?: { url: string; title: string; 
 function fontFormat(path: string): IrFontFace["format"] {
   const lower = path.toLowerCase();
   return lower.endsWith(".woff2") ? "woff2" : lower.endsWith(".woff") ? "woff" : lower.endsWith(".otf") ? "opentype" : "truetype";
+}
+
+/** D-52: a navigation bar's label names it (`aria-label`), so two navigation bars can be told apart. */
+function navigationLabel(element: ElementNode, kind: BuiltinKindName, runtime: readonly (readonly [string, string])[] | undefined): { attributes?: readonly (readonly [string, string])[] } {
+  const label = kind === "navigation bar" ? (findStatement(element, "field-label") as { value: string } | null) : null;
+  const attributes = [...(runtime ?? []), ...(label === null ? [] : [["aria-label", label.value] as const])];
+  return attributes.length === 0 ? {} : { attributes };
 }

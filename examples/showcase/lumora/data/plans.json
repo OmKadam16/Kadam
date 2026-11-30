@@ -1,0 +1,5 @@
+[
+  { "name": "Starter", "price": "$0", "period": "per month", "pitch": "For trying Lumora on one project.", "action": "Start free" },
+  { "name": "Team", "price": "$24", "period": "per seat, per month", "pitch": "For teams shipping every week.", "action": "Start a trial" },
+  { "name": "Scale", "price": "Custom", "period": "billed yearly", "pitch": "For companies with many teams.", "action": "Talk to sales" }
+]

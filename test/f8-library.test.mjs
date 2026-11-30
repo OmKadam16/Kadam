@@ -19,7 +19,7 @@ const file = (result, path) => String(result.files.find((f) => f.path === path)?
 test("every library component builds, with no warnings, from the package", () => {
   const result = build();
   assert.deepEqual(result.diagnostics.map((d) => `${d.code} ${d.message}`), []);
-  assert.deepEqual(libraryComponentNames(), ["Banner", "Card", "Feature", "FeatureGrid", "FooterColumn", "Hero", "LogoCloud", "NavBar", "PageFooter", "PricingPlan", "PricingTable", "Question", "Questions", "Quote", "Stat", "Step", "Testimonial", "TimelineEntry"]);
+  assert.deepEqual(libraryComponentNames(), ["Banner", "Breadcrumbs", "Card", "Feature", "FeatureGrid", "FooterColumn", "Hero", "LogoCloud", "NavBar", "PageFooter", "PricingPlan", "PricingTable", "Question", "Questions", "Quote", "Stat", "Step", "Testimonial", "TimelineEntry"]);
   for (const name of libraryComponentNames()) assert.ok(MANIFEST.components[0].use.includes(name), `the fixture uses ${name}`);
   const home = file(result, "index.html");
   assert.match(home, /<h1 class="kdm-c-kadam-Hero-centered-title1-[a-z0-9]+ kdm-kind-main-heading"[^>]*>Ship pages you can read<\/h1>/);
@@ -38,7 +38,7 @@ test("library entries are checked", () => {
   const withUse = (use) => ({ ...MANIFEST, components: [{ library: "kadam", use }] });
   const unknown = build(withUse([...MANIFEST.components[0].use, "Carousel"]));
   assert.ok(codes(unknown).includes("KDM4009"));
-  assert.match(unknown.diagnostics.find((d) => d.code === "KDM4009").hint, /library components: Banner, Card/);
+  assert.match(unknown.diagnostics.find((d) => d.code === "KDM4009").hint, /library components: Banner, Breadcrumbs, Card/);
   assert.ok(codes(build(withUse(["Card", "Card"]))).includes("KDM4008"));
   assert.ok(codes(build({ ...MANIFEST, components: [{ library: "other", use: ["Card"] }] })).includes("KDM4009"));
   assert.ok(codes(build({ ...MANIFEST, components: [...MANIFEST.components, { source: "components/X.kdm", namespace: "kadam" }] })).includes("KDM4009"));

@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { compileText } from "../dist/compiler/compile.js";
 import { compileProject, libraryComponentNames } from "../dist/compiler/project.js";
+import { parseText } from "../dist/core/parser/parser.js";
+
+const parseProse = (body) => parseText("home.kdm", `kadam 0.4\n\n${body}\n`, { validate: false }).prose;
 
 // D-52: closing the gap with HTML and CSS.
 
@@ -101,11 +104,58 @@ test("the page scrolls smoothly; theme colours named selection and accent colour
 });
 
 test("six new library components, and a component header fills its slot", () => {
-  assert.deepEqual(libraryComponentNames(), ["Banner", "Card", "Feature", "FeatureGrid", "FooterColumn", "Hero", "LogoCloud", "NavBar", "PageFooter", "PricingPlan", "PricingTable", "Question", "Questions", "Quote", "Stat", "Step", "Testimonial", "TimelineEntry"]);
+  assert.deepEqual(libraryComponentNames(), ["Banner", "Breadcrumbs", "Card", "Feature", "FeatureGrid", "FooterColumn", "Hero", "LogoCloud", "NavBar", "PageFooter", "PricingPlan", "PricingTable", "Question", "Questions", "Quote", "Stat", "Step", "Testimonial", "TimelineEntry"]);
   const result = compileProject({ projectRoot: fileURLToPath(new URL("./fixtures/library-d52-site", import.meta.url)) });
   assert.deepEqual(result.diagnostics.map((d) => `${d.code} ${d.message}`), []);
   const out = String(result.files.find((f) => f.path === "index.html").contents);
   assert.match(out, />Trusted by</);
   assert.match(out, /<h4 [^>]*>Journeys<\/h4>[\s\S]*?>Iceland<\/a>/);
   assert.match(out, /<figcaption class="kdm-quote-source">Maya, Patagonia 2025<\/figcaption>/);
+});
+
+test("first-try fixes: an answer without quotes, a misspelt component, custom screens", () => {
+  const answer = page('Is it free?\n    Yes. It costs nothing for one project.');
+  const error = answer.diagnostics.find((d) => d.severity === "error");
+  assert.equal(error?.message, "an answer goes in quotes");
+  assert.equal(error?.fixes?.[0]?.text, '"Yes. It costs nothing for one project."');
+  assert.equal(answer.diagnostics.filter((d) => d.severity === "error").length, 1, "one error per answer line, not one per sentence");
+  const screens = compileText("home.kdm", 'kadam 0.4\n\nIn 3 columns:\n    On desktops, its children are in 4 columns.\n    Text says "a".\n');
+  assert.deepEqual(errors(screens), []);
+});
+
+test("defaults: badge tints, a centered badge, and room between a section's children", () => {
+  const result = page('Hero section, centered:\n    A small indigo badge says "New".\n    A big heading says "Hi".\nFeatures section:\n    A heading says "Why".\n    Text says "Because".');
+  assert.deepEqual(result.diagnostics.filter((d) => d.code === "KDM3039"), [], "an indigo badge is readable");
+  const sheet = css(result);
+  assert.match(sheet, /background-color: #E0E7FF;[\s\S]*?color: #3730A3;/i);
+  assert.match(sheet, /\.kdm-home-badge1 \{[^}]*margin-inline: auto;/);
+  assert.match(sheet, /\.kdm-home-features1 \{[^}]*gap: 16px;/);
+});
+
+test("a navigation bar folds its links into a menu on phones, and labels tell navigation bars apart", () => {
+  const result = page('Nav bar:\n    On phones, its links fold into a menu.\n    A link says "Docs". It goes to page "Home".\n    A link says "Blog". It goes to page "Home".');
+  assert.deepEqual(errors(result), []);
+  const out = html(result);
+  assert.match(out, /<nav [^>]*>[\s\S]*?<div class="kdm-home-nav1Links1[^"]*"[^>]*>[\s\S]*?Docs[\s\S]*?Blog[\s\S]*?<\/div>[\s\S]*?<button [^>]*>Menu<\/button>/);
+  assert.match(errors(page('A card:\n    Its links fold into a menu.\n    A link says "Docs". It goes to page "Home".')).join(), /only a navigation bar's links fold into a menu/);
+  const two = page('Nav bar:\n    A link says "A". It goes to page "Home".\nFooter:\n    Nav bar:\n        A link says "B". It goes to page "Home".');
+  assert.equal(two.diagnostics.filter((d) => d.severity === "warning" && /navigation bars on this page and has no label/.test(d.message)).length, 2);
+  const labelled = page('Nav bar:\n    It is labelled "Main".\n    A link says "A". It goes to page "Home".\nFooter:\n    Nav bar:\n        It is labelled "Footer".\n        A link says "B". It goes to page "Home".');
+  assert.deepEqual(labelled.diagnostics.filter((d) => /has no label/.test(d.message)), []);
+  assert.match(html(labelled), /<nav [^>]*aria-label="Main"/);
+  assert.match(html(labelled), /<nav [^>]*aria-label="Footer"/);
+});
+
+test("a button that loses its edge in dark mode is a warning; dark mode takes the same rewrites", () => {
+  const black = page('The page is dark when the system is dark.\nA black button says "Send".');
+  assert.match(black.diagnostics.map((d) => d.message).join(), /no visible edge there/);
+  const fixed = page('The page is dark when the system is dark.\nA black button says "Send". In dark mode, it has a white background. In dark mode, the text is black.');
+  assert.deepEqual(fixed.diagnostics.filter((d) => /no visible edge/.test(d.message)), []);
+  const soft = page('The page is dark when the system is dark.\nA #F3F4F6 button says "Later".');
+  assert.deepEqual(soft.diagnostics.filter((d) => /no visible edge/.test(d.message)), [], "a pale button meant to be soft is the author's choice");
+});
+
+test("a list's articles take the full width of a plain column", () => {
+  const parsed = parseProse('Posts:\n    For each post in posts:\n        An article:\n            Text says "{the title of the post}".');
+  assert.match(parsed.components[0].text, /an article\n {8}it is full width/);
 });

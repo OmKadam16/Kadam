@@ -1,0 +1,8 @@
+kadam 0.4
+
+A big heading says "A heading under a sticker".
+A badge says "Sticker". It is pinned 40px from the top left. The layer is 5.
+A picture of Kyoto shows "assets/kyoto.svg". It is 400px by 100px.
+A tiny box:
+    It is 120px wide. It is 40px tall. It hides overflow.
+    Text says "This sentence is far too long to fit inside such a small box."

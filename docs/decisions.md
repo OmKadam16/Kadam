@@ -2192,6 +2192,24 @@ Learning was half of Kadam's cost, so the reference is now a core of about
 900 tokens plus topics read on demand. Next: exact counts with Anthropic's
 counter, more pages, retries, and an MCP server so agents call drive as a tool.
 
+**First-try test 2026-11-30.** A site written from the core reference alone
+(`examples/showcase/lumora`) failed on three lines, all answers to questions
+written without quotes; each is now one error whose fix adds the quotes, and
+the core reference shows the pattern. The same site gave the phone menu
+(`On phones, its links fold into a menu.`, the MenuBar of D-52 as a sentence),
+labelled navigation bars and `Breadcrumbs`, badge tints for more colours, and
+16px between a section's children by default.
+
+**First-try test 2, 2026-11-30.** A three-page site with a data list, a
+table, a validated form and dark mode (`examples/showcase/fieldnotes`) was
+valid on the first try. Looking at it with drive found: list boxes that did
+not take the full width, a black button invisible in dark mode (now a warning
+when dark mode loses an edge the light page has), dark-mode sentences without
+the usual rewrites, and two gaps in drive itself: forms that would not send
+said nothing, and a valid form went to another site. Drive now reports why a
+form is not sent, stops every request to another site, and also finds
+stretched pictures, cut-off text and overlapping text.
+
 **MCP server 2026-11-30.** `kadam mcp` serves reference, check, fix, outline,
 drive and look over stdio, written with Node's own modules. One browser stays
 open for the session and the site is rebuilt only when its files change; the

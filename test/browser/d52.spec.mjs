@@ -12,13 +12,17 @@ const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 let site;
 let library;
+let lumora;
+// Three sites are built before the first test; under a full parallel run that alone can take a while.
+test.describe.configure({ timeout: 90000 });
 test.beforeAll(async () => {
+  test.setTimeout(90000);
   site = await serve(fileURLToPath(new URL("../fixtures/d52-site", import.meta.url)));
   library = await serve(fileURLToPath(new URL("../fixtures/library-d52-site", import.meta.url)));
+  lumora = await serve(fileURLToPath(new URL("../../examples/showcase/lumora", import.meta.url)));
 });
 test.afterAll(async () => {
-  await new Promise((resolve) => site.server.close(resolve));
-  await new Promise((resolve) => library.server.close(resolve));
+  for (const built of [site, library, lumora]) await new Promise((resolve) => built.server.close(resolve));
 });
 
 async function axe(page) {
@@ -89,4 +93,25 @@ test("the CSS sentences take effect", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Print me" })).toBeHidden();
   await page.emulateMedia({ media: "screen" });
   await expect(page.getByRole("button", { name: "Print me" })).toBeVisible();
+});
+
+test("the phone menu: hidden links behind a Menu button on phones, a row on desktop", async ({ page }) => {
+  {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(lumora.origin);
+    const menu = page.getByRole("button", { name: "Menu" });
+    const docs = page.getByRole("link", { name: "Docs" });
+    await expect(docs).toBeHidden();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await menu.click();
+    await expect(docs).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(docs).toBeHidden();
+    expect(await axe(page)).toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(menu).toBeHidden();
+    await expect(docs).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+  }
 });

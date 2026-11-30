@@ -1,0 +1,5 @@
+[
+  { "title": "Why we write tests first", "date": "12 Nov 2026", "summary": "A short case for red, green, refactor.", "minutes": "4 min read" },
+  { "title": "Shipping on Fridays", "date": "3 Nov 2026", "summary": "It is fine if you can roll back in a minute.", "minutes": "6 min read" },
+  { "title": "The cost of a meeting", "date": "21 Oct 2026", "summary": "Seven people for an hour is a working day.", "minutes": "3 min read" }
+]
