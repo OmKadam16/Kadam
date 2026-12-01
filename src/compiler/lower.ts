@@ -380,7 +380,11 @@ function lowerElement(element: ElementNode, context: LowerContext, parent: F2Par
       : loweredField;
   const segments = text === null ? undefined : lowerTextSegments(element, text, context.f1);
   const content =
-    kind === "expandable section"
+    kind === "tab group"
+      ? { type: "tab-group" as const, style: (findStatement(element, "tab-style")?.style ?? "underlined") }
+      : kind === "tab"
+      ? { type: "tab" as const, label: (findStatement(element, "field-label") as { value: string } | null)?.value ?? "", selected: false }
+      : kind === "expandable section"
       ? {
           type: "expandable" as const,
           title: (findStatement(element, "summary") as { value: string } | null)?.value ?? "",
@@ -397,7 +401,7 @@ function lowerElement(element: ElementNode, context: LowerContext, parent: F2Par
   const hover = lowerHover(element);
   const motion = lowerMotion(element);
 
-  return {
+  const lowered: IrElement = {
     type: "element",
     nodeId: identity.nodeId,
     className: identity.className,
@@ -433,6 +437,18 @@ function lowerElement(element: ElementNode, context: LowerContext, parent: F2Par
     ...embedOf(element),
     ...(element.statements.some((statement) => statement.type === "text-effect" && statement.effect === "words") ? { wordByWord: true as const } : {}),
     ...d52Extras(element, kind, identity.nodeId),
+  };
+  return kind === "tab group" ? selectTab(element, lowered) : lowered;
+}
+
+/** D-55: the tab a tab group shows first: the one `it starts on` names, or the first. */
+function selectTab(element: ElementNode, group: IrElement): IrElement {
+  const start = findStatement(element, "tab-start")?.target;
+  const tabs = group.children.filter((child) => child.kind === "tab");
+  const chosen = tabs.find((child) => child.name === start) ?? tabs[0];
+  return {
+    ...group,
+    children: group.children.map((child) => (child === chosen && child.content?.type === "tab" ? { ...child, content: { ...child.content, selected: true } } : child)),
   };
 }
 
@@ -1317,6 +1333,8 @@ function roleFor(kind: BuiltinKindName): IrAccessibility["role"] {
     case "card":
     case "container":
     case "dialog":
+    case "tab group":
+    case "tab":
       return "container";
     case "navigation bar":
       return "navigation";
@@ -1355,6 +1373,8 @@ function roleFor(kind: BuiltinKindName): IrAccessibility["role"] {
     case "progress bar":
       return "text-field";
     case "expandable section":
+    case "tab group":
+    case "tab":
       return "structure";
     case "form":
     case "text area":

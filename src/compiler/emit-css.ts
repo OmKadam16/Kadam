@@ -378,6 +378,24 @@ function f1BaseRules(usage: BaseCssUsage): string[] {
   for (const [kinds, rule] of rules) {
     if (kinds.some((kind) => used.has(kind))) out.push(rule);
   }
+  if (used.has("tab group")) {
+    // D-55: underlined tabs by default; pills on request. Selected is the accent colour.
+    out.push(
+      cssRule(".kdm-tablist,\n.kdm-kind-tab", [["align-self", "stretch"]]),
+      cssRule(".kdm-tablist", [["display", "flex"], ["flex-wrap", "wrap"], ["gap", "4px"], ["border-bottom", `1px solid ${GLOBAL_TOKENS.divider}`]]),
+      cssRule(".kdm-tab", [
+        ["appearance", "none"], ["min-height", "44px"], ["padding", "10px 16px"], ["margin-bottom", "-1px"], ["border", "0"],
+        ["border-bottom", "2px solid transparent"], ["background", "none"], ["color", "inherit"], ["font", "inherit"], ["opacity", "0.72"], ["cursor", "pointer"],
+      ]),
+      cssRule(".kdm-tab:hover", [["opacity", "1"]]),
+      cssRule('.kdm-tab[aria-selected="true"]', [["opacity", "1"], ["font-weight", "600"], ["border-bottom-color", GLOBAL_TOKENS.accent]]),
+      cssRule(".kdm-tab:focus-visible,\n.kdm-kind-tab:focus-visible", [["outline", `2px solid ${GLOBAL_TOKENS.accent}`], ["outline-offset", "2px"]]),
+      cssRule('[data-kdm-tabs="pills"] > .kdm-tablist', [["border-bottom", "0"], ["gap", "8px"]]),
+      cssRule('[data-kdm-tabs="pills"] > .kdm-tablist > .kdm-tab', [["margin-bottom", "0"], ["border", "0"], ["border-radius", "999px"]]),
+      cssRule('[data-kdm-tabs="pills"] > .kdm-tablist > .kdm-tab[aria-selected="true"]', [["background-color", GLOBAL_TOKENS.accent], ["color", "#FFFFFF"]]),
+      cssRule(".kdm-kind-tab[hidden],\n.kdm-tab-heading", [["display", "none"]]),
+    );
+  }
   if (used.has("expandable section")) {
     out.push(
       // Full width in a column, so every question's divider lines up.

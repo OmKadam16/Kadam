@@ -292,7 +292,10 @@ export type IrKindContent =
   | { readonly type: "section"; readonly labelledBy: string }
   | { readonly type: "dialog"; readonly labelledBy: string }
   | { readonly type: "form"; readonly action: string }
-  | { readonly type: "expandable"; readonly title: string; readonly open: boolean };
+  | { readonly type: "expandable"; readonly title: string; readonly open: boolean }
+  // D-55: a tab group's look; a tab's label and whether it is the one shown first.
+  | { readonly type: "tab-group"; readonly style: "underlined" | "pills" }
+  | { readonly type: "tab"; readonly label: string; readonly selected: boolean };
 
 export interface IrImageContent {
   readonly sourcePath: string;

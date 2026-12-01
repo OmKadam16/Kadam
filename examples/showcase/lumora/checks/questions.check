@@ -1,0 +1,7 @@
+# Each question opens to its answer.
+expect question1 closed
+click "Does Lumora store my code?"
+expect question1 open
+expect text4 shown
+click "Which languages does it know?"
+expect text5 says "Every language your tests run in."

@@ -8,7 +8,8 @@
 // accessibility-tree numbers and the built `kadam drive` for Kadam's.
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -187,6 +188,12 @@ for (const spec of PAGES) {
       // The command itself, plus what drive says back.
       check = (await count(transcript)) + (await count(script)) + 20;
       checkHow = "kadam drive";
+      // D-54: the same steps saved as a check; after each edit the agent runs `kadam test`.
+      const copy = mkdtempSync(join(tmpdir(), "kadam-bench-"));
+      cpSync(variant.dir, copy, { recursive: true, filter: (path) => !path.includes("/dist") });
+      mkdirSync(join(copy, "checks"), { recursive: true });
+      writeFileSync(join(copy, "checks/bench.check"), script.split("; ").join("\n") + "\n");
+      var recheck = (await count(kadam("test", copy))) + (await count("kadam test")) + 20;
     } else {
       const { server, origin } = await serveStatic(variant.dir, variant.assets);
       const tree = await treeTokens(origin, spec.steps, browser);
@@ -194,7 +201,7 @@ for (const spec of PAGES) {
       check = { tree, screenshots: spec.steps.length * (SCREENSHOT + 60) };
       checkHow = "tree / screenshots";
     }
-    rows.push({ page: spec.id, title: spec.title, name, learn: variant.kadam ? learn : 0, write, read, edit, check, checkHow, steps: spec.steps.length });
+    rows.push({ page: spec.id, title: spec.title, name, learn: variant.kadam ? learn : 0, write, read, edit, check, checkHow, steps: spec.steps.length, recheck: variant.kadam ? recheck : check });
   }
 }
 await browser.close();
@@ -235,6 +242,23 @@ for (const spec of PAGES) {
   }
 }
 lines.push(
+  "## Checking again after every edit (D-54)",
+  "",
+  "After each of the three edits the agent checks that nothing broke. Kadam runs its saved checks (`kadam test`, one line when they pass); Tailwind repeats every browser step.",
+  "",
+  "| Page | Kadam, kadam test | Tailwind, accessibility tree | Tailwind, screenshots |",
+  "| --- | --: | --: | --: |",
+);
+for (const spec of PAGES) {
+  const here = rows.filter((row) => row.page === spec.id);
+  const kadamRow = here.filter((row) => typeof row.check === "number").sort((a, b) => a.recheck - b.recheck)[0];
+  const tailwind = here.find((row) => row.name === "tailwind");
+  if (kadamRow !== undefined && tailwind !== undefined) {
+    lines.push(`| ${spec.title} | ${3 * kadamRow.recheck} | ${3 * tailwind.recheck.tree} | ${3 * tailwind.recheck.screenshots} |`);
+  }
+}
+lines.push(
+  "",
   "## What this does not measure",
   "",
   "- Retries: a sentence Kadam does not know costs an error and a second try; HTML rarely fails to parse but often looks wrong.",

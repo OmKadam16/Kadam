@@ -1,0 +1,11 @@
+# The contact form says what is missing, then takes a full message.
+open /contact/
+click "Send"
+expect focus on field1
+type "Your name" "Ada"
+type "Email" "ada@example.com"
+type "Message" "A message that is long enough to send."
+click "Send me new posts"
+expect checkbox1 is checked
+expect field2 is "ada@example.com"
+expect no problems

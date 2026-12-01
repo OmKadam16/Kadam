@@ -138,12 +138,17 @@ runs commands by handle, answering in short text instead of screenshots:
 | `check` | problems as text: sideways scrolling, crowded or covered controls, controls off the screen, pictures that did not load or are stretched, text cut off by a box, text drawn over other text |
 | `outline` | the outline of the page that is open |
 | `look x` | saves a small picture of one element, for when a picture is really needed |
-| `expect x says "..."` | `ok`, or what it found instead (D-54); also `expect x shown`, `hidden`, `is "value"`, `is checked`, `open`, `closed`, `expect focus on x`, `expect at /route`, `expect no problems` |
+| `expect x says "..."` | `ok`, or what it found instead (D-54); also `expect x shown`, `hidden`, `selected` (a tab), `is "value"`, `is checked`, `open`, `closed`, `expect focus on x`, `expect at /route`, `expect no problems` |
 
 A target in quotes is the one thing whose words those are: `click "Checkout"`,
 `type "Address" "12 Elm St"` (a field by its label). When several things say
 the same words, drive names them and picks none. While a dialog is open, `check`
 looks only at the dialog: the page behind it cannot be used then.
+
+Tabs (D-55): a tab's handle is its panel. `click monthly1` (or `click
+"Monthly"`) presses its tab button, and the answer is one line, `monthly1 is
+selected`, instead of listing everything the panels show and hide. `press`
+also takes Home and End.
 
 Commands come from `--do` (separated by `;`), from `--script file`, or one per
 line on standard input. It runs with reduced motion so every step settles at

@@ -2273,3 +2273,59 @@ and the MCP tool), `expect` and quoted targets in `src/drive/session.ts`.
 On `examples/showcase/pantry`, re-checking the shop steps by re-driving prints
 about 750 characters; `kadam test` prints 50 for both files. While a dialog is
 open, `check` now looks only at the dialog.
+
+### D-55 — Tabs
+
+**Status:** accepted 2026-11-30 (approved by the user).
+
+**Problem.** Tabs are the most common interactive pattern Kadam lacks
+(pricing by month or year, code samples per language, settings sections).
+Today an author fakes them with buttons that show one panel and hide the
+others. That gives no tab semantics, no arrow keys and no selected state for
+screen readers, and every button has to name every other panel.
+
+**Proposal.**
+
+1. **Paragraphs.** A header whose words end in `tabs` makes a tab group. Each
+   header inside it ending in `tab` is one tab: its words are the tab's label,
+   and its lines are the panel.
+
+   ```kdm
+   Pricing tabs:
+       Monthly tab:
+           A big heading says "$12".
+       Yearly tab:
+           A big heading says "$120".
+   ```
+
+   The first tab is selected. `It starts on the yearly tab.` picks another.
+   Blocks get two kinds: `a tab group` and `a tab` (with `the label says`).
+2. **Output.** It follows the WAI-ARIA tabs pattern: a `tablist` of
+   `<button role="tab">` with `aria-selected` and `aria-controls`, and one
+   `role="tabpanel"` per tab, labelled by its tab. Left and right arrows,
+   Home and End move between tabs and select them. Only the selected tab is
+   in the Tab order.
+3. **Without JavaScript**, every panel shows, one under another, each under
+   its label as a heading, so nothing is lost.
+4. **Checks.** Clicking a tab must show only its panel. A tab group with one
+   tab, or a tab outside a tab group, is an error with a fix.
+5. **Agent tools.** `outline` shows `tabs` and `tab (selected)`. Drive
+   reports `monthlyTab is selected`. There's a new expect step:
+   `expect yearlyTab selected`.
+6. **Style.** The default style is underlined tabs with the accent colour. The
+   usual describing sentences apply to the group and to each tab (`The tabs
+   are pills.` gives rounded, filled tabs).
+
+**Not in scope.** Tabs kept in the address (a later step, like D-41 paging),
+vertical tabs, and tabs that load their panel from data.
+
+**Implemented 2026-11-30.** Kinds `tab group` and `tab`, the sentences
+`it starts on "..."` and `the tabs are pills|underlined`, paragraph headers
+(`Plans tabs:`, `Monthly tab:`, `It starts on the yearly tab.`), the WAI-ARIA
+output with a keyboard runtime and a no-JavaScript stylesheet, outline
+(`plans1 tabs`, `yearly1 tab "Yearly" (selected)`), and drive (`monthly1 is
+selected`, `expect monthly1 selected`, `press Home|End`). The errors are
+reported with hints. Tab groups made with `For each` (tabs from data) are not
+covered yet. Tested in Chrome and Safari's engine, including axe and a page
+with JavaScript off (`test/fixtures/tabs-site`).
+

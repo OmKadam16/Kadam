@@ -121,6 +121,22 @@ export function matchSnap(tokens: readonly Token[]): Body {
   return words === "its children snap into place" ? ok({ type: "snap", span: spanFromTokens(tokens) }) : null;
 }
 
+// D-55: it starts on "yearly1" (a tab group)
+export function matchTabStart(tokens: readonly Token[]): Body {
+  const words = tokens.slice(0, 3).map((token) => token.text.toLowerCase()).join(" ");
+  if (words !== "it starts on") return null;
+  const target = tokens[3];
+  if (tokens.length !== 4 || !isString(target)) return fail("it starts on needs the name of one of its tabs, in quotes", tokens, 'for example: it starts on "yearly1"');
+  return ok({ type: "tab-start", target: target.value, targetSpan: spanFromTokens([target]), span: spanFromTokens(tokens) });
+}
+
+// D-55: the tabs are pills | the tabs are underlined
+export function matchTabStyle(tokens: readonly Token[]): Body {
+  const words = tokens.map((token) => token.text.toLowerCase()).join(" ");
+  const style = /^the tabs are (pills|underlined)$/.exec(words)?.[1];
+  return style === undefined ? null : ok({ type: "tab-style", style: style as "pills" | "underlined", span: spanFromTokens(tokens) });
+}
+
 // it opens larger when clicked
 export function matchLightbox(tokens: readonly Token[]): Body {
   const words = tokens.map((token) => token.text.toLowerCase()).join(" ");

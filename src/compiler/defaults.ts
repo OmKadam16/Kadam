@@ -324,6 +324,11 @@ export function createDefaultStyle(
       return { ...base, display: "flex", width: { kind: "full" }, gap: length(8), layout: COLUMN };
     case "radio group":
       return { ...base, display: "flex", gap: length(8), layout: COLUMN };
+    // D-55: a tab group stacks its tab list over the panel; a panel stacks what it holds.
+    case "tab group":
+      return { ...base, display: "flex", width: { kind: "full" }, gap: length(16), layout: COLUMN };
+    case "tab":
+      return { ...base, display: "flex", gap: length(12), layout: COLUMN };
   }
 }
 

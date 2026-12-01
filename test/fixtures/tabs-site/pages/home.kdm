@@ -1,0 +1,26 @@
+kadam 0.4
+
+The page is called "Plans".
+
+Pricing section:
+    A big heading says "Pricing".
+    Plans tabs:
+        It starts on the yearly tab.
+        Monthly tab:
+            A heading says "$12 a month".
+            Text says "Cancel any time."
+        Yearly tab:
+            A heading says "$120 a year".
+            Text says "Two months free."
+        Team tab:
+            A heading says "Ask us".
+            A button says "Book a call".
+
+Install section:
+    A heading says "Install".
+    Install tabs:
+        The tabs are pills.
+        Mac tab:
+            Text says "Download the app and drag it to Applications."
+        Windows tab:
+            Text says "Run the installer and follow the steps."

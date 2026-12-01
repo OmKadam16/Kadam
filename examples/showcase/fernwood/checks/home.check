@@ -1,0 +1,7 @@
+# The home page holds together at desktop and phone widths.
+expect "Slow journeys to the edges of the map" shown
+expect no problems
+type "Email address" "maya@example.com"
+expect field1 is "maya@example.com"
+width 390
+expect no problems

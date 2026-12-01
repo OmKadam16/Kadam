@@ -276,6 +276,34 @@ function renderElementTag(element: IrElement, depth: number): string {
         ].join("\n");
       }
       return renderContainer(element, "div", indent, classAttribute);
+    // D-55: the WAI-ARIA tabs pattern. The tab buttons come from the tabs' labels.
+    case "tab group": {
+      const style = element.content?.type === "tab-group" ? element.content.style : "underlined";
+      const tabs = element.children.filter((child) => child.content?.type === "tab");
+      const panelId = (child: IrElement): string => child.htmlId ?? `${child.nodeId}-panel`;
+      return [
+        `${indent}<div class="${classAttribute}" data-kdm-id="${element.nodeId}" data-kdm-tabs="${style}">`,
+        `${indent}  <div class="kdm-tablist" role="tablist">`,
+        ...tabs.map((child) => {
+          const tab = child.content as { label: string; selected: boolean };
+          return `${indent}    <button class="kdm-tab" type="button" role="tab" id="${child.nodeId}-tab" aria-controls="${escapeAttribute(panelId(child))}" aria-selected="${tab.selected}" tabindex="${tab.selected ? 0 : -1}">${escapeText(tab.label)}</button>`;
+        }),
+        `${indent}  </div>`,
+        ...element.children.map((child) => renderElement(child, indent.length / 2 + 1)),
+        `${indent}</div>`,
+      ].join("\n");
+    }
+    case "tab": {
+      const tab = element.content?.type === "tab" ? element.content : { label: "", selected: true };
+      const id = element.htmlId ?? `${element.nodeId}-panel`;
+      return [
+        `${indent}<div class="${classAttribute}" data-kdm-id="${element.nodeId}" id="${escapeAttribute(id)}" role="tabpanel" aria-labelledby="${element.nodeId}-tab" tabindex="0"${tab.selected ? "" : " hidden"}>`,
+        // Shown only without JavaScript, when every panel is shown under its label.
+        `${indent}  <h3 class="kdm-tab-heading">${escapeText(tab.label)}</h3>`,
+        ...element.children.map((child) => renderElement(child, indent.length / 2 + 1)),
+        `${indent}</div>`,
+      ].join("\n");
+    }
     case "expandable section": {
       const content = element.content;
       const title = content?.type === "expandable" ? content.title : "";

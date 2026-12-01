@@ -265,6 +265,11 @@
     "examples": "when hovered, the background turns blue   ·   when hovered, it lifts by 2px   ·   when hovered, it scales to 105%"
   },
   {
+    "name": "How a tab group's tabs look (D-55)",
+    "version": "0.3",
+    "examples": "the tabs are pills   ·   the tabs are underlined"
+  },
+  {
     "name": "How long hover, focus and press changes take (D-52)",
     "version": "0.3",
     "examples": "its changes take 300ms"
@@ -568,6 +573,11 @@
     "name": "Text typography",
     "version": "0.1",
     "examples": "the text is 18px   ·   the text is blue   ·   the text is semibold"
+  },
+  {
+    "name": "The tab a tab group starts on (D-55)",
+    "version": "0.3",
+    "examples": "it starts on \"yearly1\""
   },
   {
     "name": "Theme color",

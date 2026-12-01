@@ -1,0 +1,12 @@
+expect yearly1 selected
+click "Monthly"
+expect monthly1 selected
+expect yearly1 hidden
+press End
+expect team1 selected
+expect focus on team1
+click "Windows"
+expect windows1 selected
+expect no problems
+width 390
+expect no problems

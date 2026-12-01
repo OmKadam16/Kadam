@@ -2914,6 +2914,40 @@ New properties, each one sentence:
 | `The page scrolls smoothly.` | `scroll-behavior: smooth`, off when motion is reduced |
 | theme colours named `selection` and `accent` (`The accent color is green.`) | selected text, and checkboxes, radio buttons, sliders and progress bars |
 
+### 17.3d Tabs (D-55)
+
+A header whose words end in `tabs` makes a tab group. Each header inside it
+that ends in `tab` is one tab: the words before `tab` are its label, and its
+lines are its panel.
+
+```kdm
+Plans tabs:
+    It starts on the yearly tab.
+    Monthly tab:
+        A heading says "$12 a month".
+    Yearly tab:
+        A heading says "$120 a year".
+```
+
+A header ending in `tabs` that holds no `... tab:` headers is a plain box,
+as it was before tabs existed.
+
+The first tab is selected unless `It starts on the ... tab.` names another.
+`The tabs are pills.` gives rounded tabs, with the selected one filled in the
+accent colour; the default is underlined. In blocks the kinds are `a tab group`
+and `a tab`, with `the label says "Monthly"`, `it starts on "yearly1"` and
+`the tabs are pills`.
+
+The output follows the WAI-ARIA tabs pattern: a `tablist` of buttons with
+`aria-selected` and `aria-controls`, and one `tabpanel` per tab. Left and
+right arrows, Home and End move between tabs and select them; only the
+selected tab is in the Tab order. Without JavaScript every panel shows, one
+under another, each under its label as a heading.
+
+These are errors: a tab group with fewer than two tabs, anything other than a
+tab directly inside a tab group, a tab outside a tab group, a tab without a
+label, and `it starts on` naming a tab the group does not have.
+
 ### 17.4 Effects
 
 Each is one sentence, works in the block form too (lower case, no full stop),

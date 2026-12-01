@@ -75,7 +75,10 @@ export type BuiltinKindName =
   | "term"
   | "definition"
   | "progress bar"
-  | "slider";
+  | "slider"
+  // D-55
+  | "tab group"
+  | "tab";
 
 export type KindCategory = "leaf" | "container";
 
@@ -441,6 +444,9 @@ export type F8Statement =
   | (NodeBase & { readonly type: "snap" })
   // it opens larger when clicked (an image)
   | (NodeBase & { readonly type: "lightbox" })
+  // D-55: it starts on "yearly1" (a tab group) | the tabs are pills
+  | (NodeBase & { readonly type: "tab-start"; readonly target: string; readonly targetSpan: Span })
+  | (NodeBase & { readonly type: "tab-style"; readonly style: "pills" | "underlined" })
   // it shows the icon "arrow right" (an icon)
   | (NodeBase & { readonly type: "named-icon"; readonly name: string; readonly nameSpan: Span })
   // it embeds "https://..." titled "Product tour" (loads only when clicked)

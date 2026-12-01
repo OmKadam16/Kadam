@@ -81,6 +81,9 @@ const CONTAINERS: ReadonlySet<BuiltinKindName> = new Set([
   "dialog",
   // D-52
   "definition list",
+  // D-55
+  "tab group",
+  "tab",
 ]);
 
 export interface ValidateOptions {
@@ -556,8 +559,8 @@ function checkCapability(
       }
       return;
     case "field-label":
-      // D-52: a progress bar is named by its label too, and a navigation bar (`aria-label`).
-      if (kindName === "progress bar" || kindName === "navigation bar") return;
+      // D-52: a progress bar is named by its label too, and a navigation bar (`aria-label`); D-55: a tab.
+      if (kindName === "progress bar" || kindName === "navigation bar" || kindName === "tab") return;
       if (!FORM_CONTROLS.has(kindName)) {
         reject("field statements apply to text field, text area, checkbox, dropdown, radio group, slider, and progress bar");
       }
@@ -775,6 +778,10 @@ function checkCapability(
       return;
     case "lightbox":
       if (kindName !== "image") reject("it opens larger when clicked applies only to an image");
+      return;
+    case "tab-start":
+    case "tab-style":
+      if (kindName !== "tab group") reject(statement.type === "tab-start" ? "it starts on applies only to a tab group" : "the tabs are ... applies only to a tab group");
       return;
     case "named-icon":
       if (kindName !== "icon") reject('it shows the icon "..." applies only to an icon');
@@ -1145,6 +1152,10 @@ function describeStatement(statement: StatementNode): string {
       return "an its children snap into place statement";
     case "lightbox":
       return "an it opens larger when clicked statement";
+    case "tab-start":
+      return "an it starts on statement";
+    case "tab-style":
+      return "a the tabs are statement";
     case "named-icon":
       return "a named icon statement";
     case "embed":
@@ -1405,6 +1416,10 @@ export function propertyKeys(statement: StatementNode): string[] {
       return ["snap"];
     case "lightbox":
       return ["lightbox", "click"];
+    case "tab-start":
+      return ["tab-start"];
+    case "tab-style":
+      return ["tab-style"];
     case "named-icon":
       return ["image-source"];
     case "embed":

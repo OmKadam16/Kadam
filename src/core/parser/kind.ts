@@ -73,6 +73,9 @@ export const BUILTIN_KIND_INFO: Readonly<Record<BuiltinKindName, BuiltinKindInfo
   definition: { name: "definition", category: "leaf", since: "0.3" },
   "progress bar": { name: "progress bar", category: "leaf", since: "0.3" },
   slider: { name: "slider", category: "leaf", since: "0.3" },
+  // D-55
+  "tab group": { name: "tab group", category: "container", since: "0.3" },
+  tab: { name: "tab", category: "container", since: "0.3" },
 };
 
 export const BUILTIN_KIND_NAMES: readonly BuiltinKindName[] = Object.keys(
@@ -82,6 +85,8 @@ export const BUILTIN_KIND_NAMES: readonly BuiltinKindName[] = Object.keys(
 const KIND_PHRASES: readonly (readonly string[])[] = [
   ["definition", "list"],
   ["progress", "bar"],
+  ["tab", "group"],
+  ["tab"],
   ["numbered", "list"],
   ["list", "item"],
   ["header", "row"],

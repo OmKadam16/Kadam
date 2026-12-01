@@ -115,6 +115,36 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
       "",
     );
   }
+  if (runtime.tabs.length > 0) {
+    // D-55: a click or an arrow key selects a tab and shows only its panel.
+    lines.push(
+      `const tabGroups = ${json(runtime.tabs)};`,
+      "for (const id of tabGroups) {",
+      '  const tabs = [...nodes.get(id).querySelectorAll(":scope > .kdm-tablist > [role=tab]")];',
+      "  const select = (chosen, focus) => {",
+      "    for (const tab of tabs) {",
+      "      const on = tab === chosen;",
+      '      tab.setAttribute("aria-selected", String(on));',
+      "      tab.tabIndex = on ? 0 : -1;",
+      '      document.getElementById(tab.getAttribute("aria-controls")).hidden = !on;',
+      "    }",
+      "    if (focus) chosen.focus();",
+      "  };",
+      "  tabs.forEach((tab, index) => {",
+      '    tab.addEventListener("click", () => select(tab, false));',
+      '    tab.addEventListener("keydown", (event) => {',
+      '      const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length]',
+      '        : event.key === "ArrowLeft" ? tabs[(index - 1 + tabs.length) % tabs.length]',
+      '        : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;',
+      "      if (next === null) return;",
+      "      event.preventDefault();",
+      "      select(next, true);",
+      "    });",
+      "  });",
+      "}",
+      "",
+    );
+  }
   if (runtime.lightboxes.length > 0) {
     // F8: an image opens larger in a dialog; Escape, Close, or a click outside closes it.
     lines.push(
@@ -402,6 +432,10 @@ export function emitNoscriptCss(page: PageIR): string {
     element.children.forEach(visit);
   };
   page.elements.forEach(visit);
+  // D-55: without JavaScript, every tab panel shows under its label, and the tab buttons go.
+  if (flatten(page.elements).some((element) => element.kind === "tab group")) {
+    blocks.push(".kdm-tablist {\n  display: none !important;\n}\n\n.kdm-kind-tab[hidden] {\n  display: flex !important;\n}\n\n.kdm-tab-heading {\n  display: block !important;\n  margin: 0;\n}");
+  }
   if (flatten(page.elements).some((element) => element.kind === "dialog")) {
     blocks.push("dialog.kdm-kind-dialog:not([open]) {\n  display: flex !important;\n  position: static;\n  margin: 0;\n}");
   }

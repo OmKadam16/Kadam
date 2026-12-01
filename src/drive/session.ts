@@ -47,12 +47,21 @@ interface Observation {
   readonly expanded: Readonly<Record<string, string>>;
   /** The words of things with no handled parts inside, e.g. a counter. */
   readonly texts: Readonly<Record<string, string>>;
+  /** D-55: the tab panels whose tabs are selected, and every tab panel. */
+  readonly selected: readonly string[];
+  readonly panels: readonly string[];
+  readonly tabbed: readonly string[];
 }
 
 /** Runs in the page: names come from `window.__kdmHandles` (node id to handle). */
 const PAGE_HELPERS = String.raw`
 window.__kdm = {
   handle(element) {
+    // D-55: a tab button stands for its panel.
+    if (element && element.getAttribute && element.getAttribute("role") === "tab") {
+      const panel = document.getElementById(element.getAttribute("aria-controls"));
+      if (panel) element = panel;
+    }
     for (let node = element; node && node.getAttribute; node = node.parentElement) {
       const id = node.getAttribute("data-kdm-id");
       if (id && window.__kdmHandles[id]) return window.__kdmHandles[id];
@@ -72,7 +81,10 @@ window.__kdm = {
       if (!handle || found.some((item) => item.handle === handle)) continue;
       // A field is found by its label; a box with named parts inside only by its own aria-label.
       const label = node.querySelector(":scope > label");
-      const own = label && node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input") ? label.textContent
+      const summary = node.tagName === "DETAILS" ? node.querySelector(":scope > summary")
+        : node.getAttribute("role") === "tabpanel" ? document.getElementById(node.getAttribute("aria-labelledby")) : null;
+      const own = summary ? summary.textContent
+        : label && node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input") ? label.textContent
         : node.querySelector("[data-kdm-id]") ? node.getAttribute("aria-label") || "" : node.textContent;
       if (own.replace(/\s+/g, " ").trim().toLowerCase() === want) found.push({ handle, shown: window.__kdm.shown(node) });
     }
@@ -91,6 +103,10 @@ window.__kdm = {
     const values = {};
     const expanded = {};
     const texts = {};
+    const selected = [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((tab) => window.__kdm.handle(tab)).filter(Boolean);
+    const panels = [...document.querySelectorAll('[role="tabpanel"]')].map((panel) => window.__kdm.handle(panel)).filter(Boolean);
+    // What a tab panel holds comes and goes with it: "x is selected" says it.
+    const tabbed = [...document.querySelectorAll('[role="tabpanel"] [data-kdm-id]')].map((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]).filter(Boolean);
     for (const node of all) {
       const handle = window.__kdmHandles[node.getAttribute("data-kdm-id")];
       const control = node.matches("input, select, textarea") ? node : node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input");
@@ -117,6 +133,9 @@ window.__kdm = {
       values,
       expanded,
       texts,
+      selected,
+      panels,
+      tabbed,
     };
   },
   problems() {
@@ -185,11 +204,21 @@ window.__kdm = {
     }
     // Text drawn over other text.
     const leaves = texts.filter((node) => node.textContent.trim() !== "" && !texts.some((other) => other !== node && node.contains(other)));
+    // Once the page has scrolled, a bar that stays put (sticky or fixed) passes over the page on purpose.
+    // At the top of the page, something pinned over text is still a problem.
+    const pinned = (node) => {
+      if (window.scrollY === 0) return null;
+      for (let box = node; box && box !== document.body; box = box.parentElement) {
+        const position = getComputedStyle(box).position;
+        if (position === "fixed" || position === "sticky") return box;
+      }
+      return null;
+    };
     const boxes = leaves.map((node) => [node, node.getBoundingClientRect()]);
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
         const [a, ra] = boxes[i], [b, rb] = boxes[j];
-        if (a.contains(b) || b.contains(a)) continue;
+        if (a.contains(b) || b.contains(a) || pinned(a) !== pinned(b)) continue;
         const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
         if (w <= 2 || h <= 2) continue;
         const smaller = Math.min(ra.width * ra.height, rb.width * rb.height);
@@ -398,7 +427,9 @@ export class DriveSession {
   /** Scrolls it into view and returns the middle of its box, or why it cannot be pressed. */
   async #target(handle: string): Promise<{ x: number; y: number } | string> {
     return this.#page!.evaluate<{ x: number; y: number } | string>(`(() => {
-      const node = window.__kdm.node(${JSON.stringify(handle)});
+      let node = window.__kdm.node(${JSON.stringify(handle)});
+      // D-55: a tab panel is chosen with its tab.
+      if (node && node.getAttribute("role") === "tabpanel") node = document.getElementById(node.getAttribute("aria-labelledby")) || node;
       if (!node) return "it is not on the page";
       node.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       if (!window.__kdm.shown(node)) return "it is hidden";
@@ -412,7 +443,7 @@ export class DriveSession {
 
   /** D-54: `expect …` answers `ok`, or what it found instead. */
   async #expect(rest: readonly string[]): Promise<string[]> {
-    const usage = 'expect needs a thing and what should be true: says "...", shown, hidden, is "...", is checked, open, closed; or: expect focus on x, expect at /route, expect no problems';
+    const usage = 'expect needs a thing and what should be true: says "...", shown, hidden, selected, is "...", is checked, open, closed; or: expect focus on x, expect at /route, expect no problems';
     const now = await this.#observe();
     const answer = (ok: boolean, wanted: string, saw: string): string[] => [ok ? "ok" : `problem: expected ${wanted}, but ${saw}`];
     const [first, second, third] = rest;
@@ -433,6 +464,10 @@ export class DriveSession {
     const shown = now.visible.includes(first);
     switch (second) {
       case "shown": return answer(shown, `${first} to be shown`, "it is hidden");
+      case "selected": {
+        if (!now.panels.includes(first)) return [`${first} is not a tab`];
+        return answer(now.selected.includes(first), `${first} to be selected`, `${now.selected.filter((handle) => now.panels.includes(handle)).join(", ") || "another tab"} is`);
+      }
       case "hidden": return answer(!shown, `${first} to be hidden`, "it is shown");
       case "says": {
         if (third === undefined) return [usage];
@@ -504,6 +539,7 @@ export class DriveSession {
       Escape: { key: "Escape", code: "Escape", keyCode: 27 }, Enter: { key: "Enter", code: "Enter", keyCode: 13 }, Tab: { key: "Tab", code: "Tab", keyCode: 9 },
       Space: { key: " ", code: "Space", keyCode: 32 }, ArrowDown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 }, ArrowUp: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
       ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 }, ArrowRight: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+      Home: { key: "Home", code: "Home", keyCode: 36 }, End: { key: "End", code: "End", keyCode: 35 },
     };
     const chosen = keys[key ?? ""];
     if (chosen === undefined) return [`press takes ${Object.keys(keys).join(", ")}`];
@@ -570,6 +606,7 @@ export class DriveSession {
 
   /** What clicking it should do, from the source. */
   #expected(element: IrElement): Expected | null {
+    if (element.kind === "tab") return { shown: pageHandles(this.#current!).get(element.nodeId) ?? element.name };
     if (element.action?.kind === "navigate") return { path: element.action.route };
     if (element.action?.kind === "href" && element.action.href.startsWith("#")) return { path: `${this.#current!.route}${element.action.href}` };
     const handlers = this.#current?.runtime?.handlers.filter((handler) => handler.nodeId === element.nodeId && handler.trigger === "click") ?? [];
@@ -600,8 +637,12 @@ export class DriveSession {
     for (const dialog of after.dialogs) if (!before.dialogs.includes(dialog)) lines.push(`dialog ${dialog} opened`);
     for (const dialog of before.dialogs) if (!after.dialogs.includes(dialog)) lines.push(`dialog ${dialog} closed`);
     if (after.path === before.path) {
-      const shown = after.visible.filter((handle) => !before.visible.includes(handle));
-      const hidden = before.visible.filter((handle) => !after.visible.includes(handle));
+      // A tab panel that comes and goes is said once, as the tab that is selected.
+      for (const handle of after.selected) if (!before.selected.includes(handle)) lines.push(`${handle} is selected`);
+      const tabChanged = after.selected.some((handle) => !before.selected.includes(handle));
+      const quiet = (handle: string): boolean => after.panels.includes(handle) || (tabChanged && after.tabbed.includes(handle));
+      const shown = after.visible.filter((handle) => !before.visible.includes(handle) && !quiet(handle));
+      const hidden = before.visible.filter((handle) => !after.visible.includes(handle) && !quiet(handle));
       if (shown.length > 0) lines.push(`shown: ${list(this.#outermost(shown))}`);
       if (hidden.length > 0) lines.push(`hidden: ${list(this.#outermost(hidden))}`);
       for (const [handle, value] of Object.entries(after.expanded)) if (before.expanded[handle] !== value) lines.push(`${handle} is ${value === "true" ? "open" : "closed"}`);

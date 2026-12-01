@@ -1,0 +1,8 @@
+# Saved checks: drive steps, one a line. Run them all with: kadam test
+# A thing by its words ("Get Started") or its name (kadam outline lists them).
+expect "Download for macOS" shown
+expect no problems
+width 390
+expect no problems
+open /pricing/
+expect heading1 says "Pricing"

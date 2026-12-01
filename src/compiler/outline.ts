@@ -20,6 +20,7 @@ const SHORT_KIND: Readonly<Record<string, string>> = {
   paragraph: "text", container: "box", "navigation bar": "nav", "text field": "field", "text area": "field",
   "list item": "item", "numbered list": "list", "expandable section": "question", "radio group": "choice",
   "progress bar": "progress", "definition list": "facts", "header row": "row", "audio clip": "audio", "code block": "code",
+  "tab group": "tabs",
 };
 
 /** The node id without the page's prefix, with a repeated part said once (`navLink1-navLink1` is `navLink1`). */
@@ -81,6 +82,9 @@ function label(element: IrElement): string {
   if (element.image !== null) return element.image.decorative ? "(decorative)" : JSON.stringify(clip(element.image.alt ?? "", 40));
   const content = element.content as { type?: string; title?: string } | undefined;
   if (content?.type === "expandable" && content.title !== undefined) return JSON.stringify(clip(content.title));
+  // D-55: a tab by its label, and the one shown first.
+  const tab = element.content?.type === "tab" ? element.content : null;
+  if (tab !== null) return `${JSON.stringify(clip(tab.label))}${tab.selected ? " (selected)" : ""}`;
   return "";
 }
 

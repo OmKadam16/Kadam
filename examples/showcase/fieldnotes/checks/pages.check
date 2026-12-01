@@ -1,0 +1,10 @@
+# The nav bar goes between pages; the stats table has its numbers.
+click "Stats"
+expect at /stats/
+expect cell5 says "1,204"
+back
+expect at /
+click "Contact"
+expect at /contact/
+width 390
+expect no problems

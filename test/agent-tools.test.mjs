@@ -124,3 +124,11 @@ test("kadam test: one line when the saved checks pass; the failing step when one
   assert.equal(fail.stdout, "checks/shop.check:4: expect veg1 hidden\n  problem: expected veg1 to be hidden, but it is shown\nkadam test: 1 of 2 checks failed\n");
   assert.equal(fail.status, 1);
 });
+
+test("kadam drive and kadam test with tabs: a tab is clicked through its button and said once", { skip: findChrome() === null ? "no Chrome on this machine" : false, timeout: 120000 }, () => {
+  const out = kadam("drive", "test/fixtures/tabs-site", "--do", 'click "Monthly"; press End; expect team1 selected').stdout;
+  assert.match(out, /> click "Monthly"\n  monthly1 is selected\n  focus on monthly1\n  as the source says \(show monthly1\)/);
+  assert.match(out, /> press End\n  team1 is selected\n  focus on team1\n/);
+  assert.match(out, /> expect team1 selected\n  ok/);
+  assert.equal(kadam("test", "test/fixtures/tabs-site").stdout, "kadam test: 1 check, 8 expectations, all passed\n");
+});

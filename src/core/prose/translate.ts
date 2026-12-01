@@ -99,6 +99,10 @@ const KIND_NOUNS: readonly (readonly [string, string, string])[] = [
   ["expandable section", "expandable section", "question"],
   ["header row", "header row", "headerRow"],
   ["dialog", "dialog", "dialog"],
+  // D-55: `Pricing tabs:` holds `Monthly tab:` and `Yearly tab:`.
+  ["tab group", "tab group", "tabs"],
+  ["tabs", "tab group", "tabs"],
+  ["tab", "tab", "tab"],
   ["modal", "dialog", "dialog"],
   ["popup", "dialog", "dialog"],
   ["question", "expandable section", "question"],
@@ -309,7 +313,7 @@ interface Out {
 
 interface Element {
   name: string;
-  readonly kind: string;
+  kind: string;
   readonly span: Span;
   readonly statements: { readonly line: string; readonly span: Span }[];
   readonly children: Element[];
@@ -468,9 +472,9 @@ class Translator {
     const find = (words: string): Element | undefined => {
       const plain = words.trim().toLowerCase();
       return named.get(plain) ?? named.get(plain.replace(/\s+/g, "")) ?? named.get(camel(plain.split(/\s+/)).toLowerCase())
-        ?? named.get(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group)$/, "")) ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`)
+        ?? named.get(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group|tab)$/, "")) ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`)
         // `the fruit list` after the header was renamed `Fruit panel:` (fruit1): the kind word is not part of the name.
-        ?? named.get(`${camel(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group)$/, "").split(/\s+/)).toLowerCase()}1`);
+        ?? named.get(`${camel(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group|tab)$/, "").split(/\s+/)).toLowerCase()}1`);
     };
     // `open dialog "checkoutDialog"` for the header `Checkout dialog:` (checkout1): a quoted name may be
     // the header's words run together, as in the block examples. A name that is neither stays as written,
@@ -512,6 +516,7 @@ class Translator {
         return null;
       }
       const quoted = JSON.stringify(target.name);
+      if (verb === "starts on") return `it starts on ${quoted}`;
       if (verb === "focuses" || verb === "moves focus to") return `when clicked, focus ${quoted}`;
       if (verb === "toggles" || verb === "opens and closes" || verb === "shows and hides") return `when clicked, flip ${quoted}`;
       if (verb === "hides" || verb === "closes") return `when clicked, hide ${quoted}`;
@@ -552,6 +557,8 @@ class Translator {
     root.children.forEach(fold);
     const shape = (element: Element): void => {
       element.children.forEach(shape);
+      // D-55: `Tabs:` is a tab group only when it holds tabs (`Monthly tab:`); otherwise it is a box, as before.
+      if (element.kind === "tab group" && !element.children.some((child) => child.kind === "tab")) element.kind = "container";
       // `Text says "0". The text shows count of cart.`: the remembered value replaces the placeholder.
       if (element.statements.some((statement) => statement.line.startsWith("the text shows "))) {
         for (let at = element.statements.length - 1; at >= 0; at -= 1) if (element.statements[at]!.line.startsWith("the text says ")) element.statements.splice(at, 1);
@@ -994,7 +1001,7 @@ class Translator {
       layout.push("it has 16px gap between children");
     }
     const list = words(headerText, header.start).filter((word) => word.lower !== "the" && word.lower !== "a" && word.lower !== "an" && word.lower !== "and" && word.lower !== ",");
-    const plural = list.length > 0 && list.every((word) => /s$/.test(word.lower)) && findKind(list.map((word) => ({ ...word, lower: word.lower.replace(/s$/, "") }))) !== null;
+    const plural = list.length > 0 && list.every((word) => /s$/.test(word.lower)) && findKind(list)?.kind !== "tab group" && findKind(list.map((word) => ({ ...word, lower: word.lower.replace(/s$/, "") }))) !== null;
     let found = plural ? null : findKind(list);
     if (found !== null && parent.kind === "table" && (found.base === "row" || found.kind === "header")) {
       found = { ...found, kind: found.kind === "header" ? "header row" : "row", base: found.kind === "header" ? "headerRow" : "tableRow" };
@@ -1009,6 +1016,12 @@ class Translator {
     const base = named.length > 0 ? camel(named) : found?.base ?? (kind === "container" ? "group" : "section");
     const element: Element = { name: this.#name(base, null, span), kind, span, statements: [], children: [], alias: list.map((word) => word.lower).join(" ") };
     if (found?.base === "row") element.statements.push({ line: "it arranges its children in a row", span });
+    // D-55: a tab's label is the words of its header (`Monthly tab:` is labelled "Monthly").
+    if (kind === "tab") {
+      const label = rest.map((word) => word.text).join(" ").trim();
+      if (label === "") this.#error("KDM3009", "a tab needs a label", span, "name it in its header, for example: Monthly tab:");
+      else element.statements.push({ line: `the label says ${JSON.stringify(label)}`, span });
+    }
     // Centered things are not stretched.
     const placed = centered ? layout.filter((line) => line !== "it stretches its children") : layout;
     for (const line of placed) element.statements.push({ line, span });
@@ -1135,6 +1148,12 @@ class Translator {
         return;
       }
       target.foldsOnPhones = span;
+      return;
+    }
+    // D-55: It starts on the yearly tab.
+    const startsOn = /^it starts on (?:the )?([a-z][a-z0-9 ]*)$/.exec(lowerFirstWords(text, list));
+    if (startsOn !== null && target.kind === "tab group") {
+      target.statements.push({ line: `${REF}starts on${REF}${startsOn[1]}`, span });
       return;
     }
     // When clicked, it shows the fruit list and hides the veg list.

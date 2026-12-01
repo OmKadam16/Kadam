@@ -44,7 +44,7 @@ test("kadam new lists templates, defaults to minimal, and never writes into a no
   const root = mkdtempSync(join(tmpdir(), "kadam-new-"));
   const plain = cli("new", join(root, "plain"));
   assert.equal(plain.status, 0);
-  assert.match(plain.stdout, /from the minimal template \(2 files\)/);
+  assert.match(plain.stdout, /from the minimal template \(3 files\)/);
   const busy = join(root, "busy");
   mkdirSync(busy);
   writeFileSync(join(busy, "notes.txt"), "keep me");

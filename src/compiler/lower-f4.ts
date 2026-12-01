@@ -94,6 +94,8 @@ export interface IrRuntime {
   readonly backgroundVideos: readonly string[];
   /** F8: images that open larger in a dialog. */
   readonly lightboxes: readonly string[];
+  /** D-55: tab groups, by node id. */
+  readonly tabs: readonly string[];
   /** D-50: effects the runtime drives: node id and effect. */
   readonly effects: readonly (readonly [string, string])[];
   /** F8: embeds that load when clicked: node id, address, title. */
@@ -292,12 +294,14 @@ export function lowerRuntime(
   // F8: background videos.
   const backgroundVideos: string[] = [];
   const lightboxes: string[] = [];
+  const tabGroups: string[] = [];
   const effects: (readonly [string, string])[] = [];
   const embeds: (readonly [string, string, string])[] = [];
   visit(elements, (element) => {
     for (const s of element.statements) if (s.type === "embed") embeds.push([nodeIdOf(element), s.url, s.title]);
     if (element.statements.some((s) => s.type === "background-play")) backgroundVideos.push(nodeIdOf(element));
     if (element.statements.some((s) => s.type === "lightbox")) lightboxes.push(nodeIdOf(element));
+    if (element.kind?.reference.type === "builtin-kind" && element.kind.reference.name === "tab group") tabGroups.push(nodeIdOf(element));
     for (const s of element.statements) {
       if (s.type === "cursor-effect") effects.push([nodeIdOf(element), s.effect]);
       if (s.type === "button-effect" && (s.effect === "magnetic" || s.effect === "ripple")) effects.push([nodeIdOf(element), s.effect]);
@@ -384,6 +388,7 @@ export function lowerRuntime(
       whenBindings,
       backgroundVideos,
       lightboxes,
+      tabs: tabGroups,
       embeds,
       effects,
     },

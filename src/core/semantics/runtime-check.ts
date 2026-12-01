@@ -64,7 +64,7 @@ export function usesRuntime(elements: readonly ElementNode[]): boolean {
   const visit = (list: readonly ElementNode[]): boolean =>
     list.some(
       (element) =>
-        kindOf(element) === "dialog" ||
+        kindOf(element) === "dialog" || kindOf(element) === "tab group" ||
         element.statements.some((statement) => {
           if (statement.type === "scoped" && statement.scope.kind === "state") return true;
           const type = inner(statement).type;

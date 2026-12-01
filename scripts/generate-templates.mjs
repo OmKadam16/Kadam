@@ -49,6 +49,13 @@ page "Home" {
     }
 }
 `,
+  "checks/home.check": `# Saved checks: drive steps, one a line. Run them all with: kadam test
+# A thing by its words or its name (kadam outline lists the names).
+expect "Hello from Kadam" shown
+expect no problems
+width 390
+expect no problems
+`,
 };
 
 function walk(root, dir = root, out = {}) {

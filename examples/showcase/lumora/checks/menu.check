@@ -1,0 +1,11 @@
+# On phones the nav links fold into a menu that Escape closes.
+expect no problems
+width 390
+expect nav1Links1 hidden
+click "Menu"
+expect nav1Menu1 open
+expect "Pricing" shown
+press Escape
+expect nav1Menu1 closed
+expect nav1Links1 hidden
+expect no problems

@@ -75,6 +75,16 @@ export function analyzeDocument(
     }
     // F4 step 2 (D-36): events and bindings name real elements and typed state.
     checkRuntime(page.elements, diagnostics, page.externals ?? []);
+    // D-55: a tab belongs in a tab group.
+    const findLoneTabs = (list: readonly ElementNode[], parent: ElementNode | null): void => {
+      for (const element of list) {
+        if (builtinKind(element) === "tab" && (parent === null || builtinKind(parent) !== "tab group")) {
+          diagnostics.error("KDM3003", `${JSON.stringify(element.name)} is a tab outside a tab group`, element.nameSpan, "put the tabs together inside a tab group");
+        }
+        findLoneTabs(element.children, element);
+      }
+    };
+    findLoneTabs(page.elements, null);
     // D-52: two or more navigation bars need labels to be told apart.
     const navs: ElementNode[] = [];
     const findNavs = (list: readonly ElementNode[]): void => {
@@ -626,6 +636,29 @@ function analyzeF1Element(
     case "progress bar":
       analyzeField(element, diagnostics);
       require(element, has("progress-value"), "an amount", "add it shows 40 of 100, or it shows 40%", diagnostics);
+      return;
+    // D-55
+    case "tab group": {
+      const tabs = element.children.filter((child) => builtinKind(child) === "tab");
+      for (const child of element.children) {
+        if (builtinKind(child) !== "tab") {
+          diagnostics.error("KDM3003", `a tab group holds tabs, not ${builtinKind(child) === null ? "a component" : `a ${builtinKind(child)}`}`, child.nameSpan,
+            "put it inside one of the tabs, or move it out of the tab group");
+        }
+      }
+      if (tabs.length < 2) {
+        diagnostics.error("KDM3009", `${JSON.stringify(element.name)} has ${tabs.length === 0 ? "no tabs" : "one tab"}; a tab group needs two or more`, element.nameSpan,
+          tabs.length === 0 ? "add tabs, each with a label: the label says \"Monthly\"" : "add another tab, or drop the tab group and keep what the tab holds");
+      }
+      const start = element.statements.find((statement) => statement.type === "tab-start");
+      if (start?.type === "tab-start" && !tabs.some((tab) => tab.name === start.target)) {
+        diagnostics.error("KDM3012", `${JSON.stringify(element.name)} has no tab called ${JSON.stringify(start.target)}`, start.targetSpan,
+          tabs.length > 0 ? `its tabs: ${tabs.map((tab) => tab.name).join(", ")}` : "add the tab first");
+      }
+      return;
+    }
+    case "tab":
+      require(element, has("field-label"), "a label", 'add the label says "Monthly"', diagnostics);
       return;
     default:
       return;

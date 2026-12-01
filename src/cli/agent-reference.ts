@@ -24,7 +24,7 @@ const TOPIC_OF: Readonly<Record<string, string>> = {
   "field-label": "forms", "field-placeholder": "forms", "field-type": "forms", "f1-field-type": "forms", options: "forms", "f1-state": "forms",
   "form-action": "forms", submit: "forms", "form-state": "forms", "field-error": "forms", "progress-value": "forms", range: "forms",
   "placeholder-color": "forms", summary: "forms", "starts-open": "forms",
-  click: "behaviour", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
+  click: "behaviour", "tab-start": "layout", "tab-style": "layout", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
   "visibility-binding": "behaviour", "starts-hidden": "behaviour", "data-load": "behaviour", "data-shape": "behaviour", "data-state": "behaviour",
   external: "behaviour", "raw-css": "behaviour", "stylesheet-class": "behaviour",
 };
@@ -41,6 +41,9 @@ export function agentTopic(topic: string): string | null {
     .flatMap((template) => (template.examples ?? []).slice(0, 3).map((example) => `${capital(example)}.`));
   const lines: string[] = [`# Kadam: ${topic} sentences (each describes the last thing named; in blocks, lower case without the full stop)`];
   for (let at = 0; at < examples.length; at += 6) lines.push(examples.slice(at, at + 6).join(" · "));
+  if (topic === "layout") {
+    lines.push("## Tabs in paragraphs", "Plans tabs: · Monthly tab: (its lines are the panel; Monthly is the label) · It starts on the yearly tab. · The tabs are pills.");
+  }
   if (topic === "behaviour") {
     // In paragraphs, things are named by the words of their headers; the quoted names above are the block form.
     lines.push(
@@ -81,6 +84,7 @@ export function agentReference(): string {
     `Describing words, any order: ${vocabulary.sizes.join("/")}; ${vocabulary.styles.join("/")}; ${vocabulary.boxes.join("/")}; colour names or #hex; 18px is the text size. \`called x\` names a thing.`,
     "Sections: Nav bar: · Footer: · Side by side with 12px gap: · In 3 columns: · Stacked: · Hero section, centered: · Facts, a definition list:",
     'A line in quotes is text: "Plain words." A question ending in ? with indented lines under it opens to its answer: `Is it free?` then `    "Yes, for one project."`',
+    "Tabs: `Plans tabs:` holds `    Monthly tab:` and `    Yearly tab:`, each with its panel's lines (more: layout topic).",
     "",
     "## Components",
     'components.kdm: `A Feature is a card with a ___ title and a ___ description.` Use: `A Feature with the title "Fast" and the description "...".` Change one: `A Feature, but blue, with ...`.',
@@ -93,6 +97,6 @@ export function agentReference(): string {
     "## The loop",
     "kadam check: errors with fixes; kadam fix --first applies fix 1. kadam outline: the page's names and actions.",
     'kadam drive --do "click start; type email \\"a@b.c\\"; width 390; check": acts by name, says what changed and any problem. No screenshots needed.',
-    'Save checks in checks/<name>.check, one step a line: click "Add" · expect cartCount says "1" · expect cartPanel shown|hidden · expect email is "a@b.c" · expect no problems. kadam test runs them all: one line when they pass.',
+    'checks/<name>.check: drive steps, one a line, with expect x says "1" | shown | hidden | selected | is "a@b.c" | no problems. kadam test runs them: one line if all pass.',
   ].join("\n") + "\n";
 }
