@@ -2948,6 +2948,54 @@ These are errors: a tab group with fewer than two tabs, anything other than a
 tab directly inside a tab group, a tab outside a tab group, a tab without a
 label, and `it starts on` naming a tab the group does not have.
 
+### 17.3e Interactive apps on any backend (D-56)
+
+**Sending.** `When clicked, send count, note to "/api/orders".` sends the
+values as JSON with POST; `put`, `patch` and `delete "/api/orders/7"` work
+the same way. `When it is sent, it shows the thanks note.` and `When sending
+fails, it shows the sorry note.` show how it went. The steps after a send run
+only when it worked. Requests carry the site's cookies and its CSRF token (see
+`docs/backends.md`). A form can send to a path on the site: `It sends to
+"/contact".`
+
+**Live text.** `Text says "{count} items in your cart".`, where `count` is
+remembered, shows the value and follows it. Braces that name nothing
+remembered stay as words.
+
+**Kept across visits.** `It remembers theme, a text that starts as "light",
+kept across visits.` (or `..., across visits.`) keeps the value in this
+browser.
+
+**Messages.** `When clicked, show the message "Saved".` shows a short notice
+for four seconds, in one status area screen readers announce.
+
+**Search.** `It remembers query, a text that starts as "".`, then on a field
+`Its words go into query.`, and in a list `Only where the name of product
+contains query.` keeps the records whose field contains the words, in any
+case. Empty words keep them all.
+
+**Lists people change.** `It remembers todos, a list where each todo has a
+title as text.` (optionally `, kept across visits`) is shown with `For each
+todo in todos:` like loaded data, with `When there are none, it shows the
+empty note.` Three steps change it:
+
+- `add the words of the new todo field to todos` adds a record whose text
+  field is what the field says, then empties the field. With more than one
+  text field, add `as the title`. Empty words add nothing.
+- `remove this todo`, on a button inside the list, removes that row's record.
+- `clear todos` empties the list.
+
+A field can be named by its label (`the new todo field` is the input
+labelled "New todo").
+
+**Server templates.** `kadam build --templates jinja` (or `erb`, `blade`,
+`go`, `ejs`, `handlebars`) also writes each page to `templates/` for a
+server-rendered backend. Each list loaded at run time becomes the engine's
+own loop, its fields become the engine's escaped output, and its empty note
+shows only when there are no records. The page does not fetch those rows
+again. Lists shaped by remembered values (search, paging) and remembered
+lists stay in the browser.
+
 ### 17.4 Effects
 
 Each is one sentence, works in the block form too (lower case, no full stop),

@@ -643,7 +643,8 @@ function checkCapability(
       if (kindName !== "form") reject("it sends to applies only to a form");
       return;
     case "form-state":
-      if (kindName !== "form") reject("sent and failed states apply only to a form");
+      // D-56: a button that sends has the same two states.
+      if (kindName !== "form" && kindName !== "button") reject("sent and failed states apply to a form, or a button that sends");
       return;
     case "submit":
       if (kindName !== "button") reject("it submits the form applies only to a button");
@@ -651,6 +652,7 @@ function checkCapability(
     case "data-load":
     case "data-shape":
     case "data-state":
+    case "list-state":
       if (!["container", "card", "section", "article", "sidebar", "dialog"].includes(kindName)) {
         reject("loaded data goes in a container, card, section, article, sidebar, or dialog");
       }
@@ -778,6 +780,9 @@ function checkCapability(
       return;
     case "lightbox":
       if (kindName !== "image") reject("it opens larger when clicked applies only to an image");
+      return;
+    case "field-binding":
+      if (kindName !== "text field" && kindName !== "text area" && kindName !== "dropdown") reject("its words go into applies to a text field, text area or dropdown");
       return;
     case "tab-start":
     case "tab-style":
@@ -1086,6 +1091,8 @@ function describeStatement(statement: StatementNode): string {
       return "a document statement";
     case "data-load":
       return "an it loads statement";
+    case "list-state":
+      return `an it remembers ${statement.name} statement`;
     case "data-shape":
       return "an each ... has statement";
     case "data-state":
@@ -1152,6 +1159,8 @@ function describeStatement(statement: StatementNode): string {
       return "an its children snap into place statement";
     case "lightbox":
       return "an it opens larger when clicked statement";
+    case "field-binding":
+      return "an its words go into statement";
     case "tab-start":
       return "an it starts on statement";
     case "tab-style":
@@ -1339,6 +1348,8 @@ export function propertyKeys(statement: StatementNode): string[] {
       return [];
     case "data-state":
       return [`data-state-${statement.state}`];
+    case "list-state":
+      return [`list-${statement.name}`];
     case "data-load":
     case "data-shape":
     case "document-source":
@@ -1416,6 +1427,8 @@ export function propertyKeys(statement: StatementNode): string[] {
       return ["snap"];
     case "lightbox":
       return ["lightbox", "click"];
+    case "field-binding":
+      return ["field-binding"];
     case "tab-start":
       return ["tab-start"];
     case "tab-style":

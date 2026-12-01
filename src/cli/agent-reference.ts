@@ -24,7 +24,7 @@ const TOPIC_OF: Readonly<Record<string, string>> = {
   "field-label": "forms", "field-placeholder": "forms", "field-type": "forms", "f1-field-type": "forms", options: "forms", "f1-state": "forms",
   "form-action": "forms", submit: "forms", "form-state": "forms", "field-error": "forms", "progress-value": "forms", range: "forms",
   "placeholder-color": "forms", summary: "forms", "starts-open": "forms",
-  click: "behaviour", "tab-start": "layout", "tab-style": "layout", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
+  click: "behaviour", "tab-start": "layout", "tab-style": "layout", "field-binding": "behaviour", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
   "visibility-binding": "behaviour", "starts-hidden": "behaviour", "data-load": "behaviour", "data-shape": "behaviour", "data-state": "behaviour",
   external: "behaviour", "raw-css": "behaviour", "stylesheet-class": "behaviour",
 };
@@ -50,6 +50,11 @@ export function agentTopic(topic: string): string | null {
       "## In paragraphs, name things by their header words",
       'Cart panel: · When clicked, it shows the cart panel. · It shows the fruit panel and hides the veg panel. · It shows and hides the delivery note. · It opens the checkout dialog. · It closes the dialog.',
       'Nav bar: It remembers count, a number that starts as 0. · Text says "0". The text shows count of nav1. · When clicked, add 1 to count of nav1. · Only a button shows, hides or counts; a link goes somewhere.',
+      '## Backends and apps (docs/backends.md)',
+      'When clicked, send count, note to "/api/orders". · When it is sent, it shows the thanks note. · When sending fails, it shows the sorry note. · put, patch, delete "/api/orders/7" · A form: It sends to "/contact".',
+      'Text says "{count} items in your cart". · It remembers theme, a text that starts as "light", kept across visits. · When clicked, show the message "Saved".',
+      'A search input labelled "Search". Its words go into query. · in a list: Only where the name of product contains query.',
+      'It remembers todos, a list where each todo has a title as text. · For each todo in todos: · When clicked, add the words of the new todo field to todos. · When clicked, remove this todo. · When clicked, clear todos.',
     );
   }
   return `${lines.join("\n")}\n`;

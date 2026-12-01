@@ -340,6 +340,11 @@
     "meaning": "A server form's function, controls, field types or sent and failed states do not match (kadam 0.3, D-44)"
   },
   {
+    "code": "KDM3062",
+    "area": "meaning",
+    "meaning": "A page and the backend's OpenAPI description do not agree: an address, a method, a field or its type (D-56)"
+  },
+  {
     "code": "KDM4001",
     "area": "project",
     "meaning": "Missing or invalid kadam.json"

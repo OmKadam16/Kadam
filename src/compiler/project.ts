@@ -62,6 +62,8 @@ import {
   pageCssFileName,
 } from "./routes.js";
 import { runtimeFiles, type OutputFile } from "./compile.js";
+import { checkAgainstOpenApi, readOpenApi, type OpenApi } from "./openapi.js";
+import { templateFiles, type TemplateEngine } from "./server-templates.js";
 
 const DOWNLOAD_EXTENSIONS: ReadonlySet<string> = new Set(["pdf", "zip", "csv", "txt"]);
 
@@ -106,6 +108,8 @@ export interface ProjectCompileOptions {
   readonly strict?: boolean | undefined;
   /** kadam 0.3 (F6, D-43): build every page as a fragment for an existing page. */
   readonly fragment?: boolean | undefined;
+  /** D-56: also write each page as a template for this server engine. */
+  readonly templates?: TemplateEngine | undefined;
   /** Internal (F6, D-43): used by the Web Components target, see expandPage. */
   readonly slotOutlets?: boolean | undefined;
 }
@@ -278,6 +282,15 @@ export function compileProject(
   // D-50: what kadam 0.4 pages may use, read before any page is translated.
   const proseComponents = readProseComponentInfos(projectRoot, manifest.components, options.sourceOverrides, manifest.paragraphs === true);
 
+  // D-56: the backend's OpenAPI description, when kadam.json names one.
+  let openApi: OpenApi | null = null;
+  if (manifest.api?.schema) {
+    const schemaPath = join(projectRoot, manifest.api.schema);
+    const read = existsSync(schemaPath) ? readOpenApi(readFileSync(schemaPath, "utf8")) : `there is no file ${manifest.api.schema}`;
+    if (typeof read === "string") diagnostics.error("KDM3062", `the api schema ${manifest.api.schema} cannot be read: ${read}`, manifestSpan, "point schema at the OpenAPI .json file your backend writes");
+    else openApi = read;
+  }
+
   for (const pageEntry of manifest.pages) {
     const sourcePath = pageEntry.source;
     const source = loadProjectSource({
@@ -316,7 +329,9 @@ export function compileProject(
       diagnostics.error("KDM4012", `the route "${pageEntry.route}" is used by the generated server`, manifestSpan, "choose another route for this page");
       continue;
     }
-    checkLoadOrigins(template.elements, manifest.connect ?? [], diagnostics);
+    checkLoadOrigins(template.elements, [...(manifest.connect ?? []), ...(manifest.api?.url ? [new URL(manifest.api.url).origin] : [])], diagnostics);
+    // D-56: the pages agree with the backend's OpenAPI description.
+    if (openApi !== null) checkAgainstOpenApi(template.elements, openApi, manifest.api!.schema!, diagnostics);
     const dynamicRoute = pageEntry.route.split("/").some((segment) => segment.startsWith(":"));
     // kadam 0.3 (F5 step 3): a page made for each record becomes one page per record.
     const generated =
@@ -634,6 +649,7 @@ export function compileProject(
           pageRoutes,
           basePath,
           siteUrl: manifest.siteUrl,
+          ...(manifest.api === undefined ? {} : { api: manifest.api }),
           fonts,
           themeColors,
         }),
@@ -695,7 +711,8 @@ export function compileProject(
       files.push(...serverFiles(server, calledFunctions(expandedPages.map((loaded) => loaded.document.page!)), forms, manifest.connect ?? [], basePath, frameOrigins));
     }
     files.sort((a, b) => compareText(a.path, b.path));
-    const output = options.fragment === true ? fragmentFiles(loweredPages, files.filter((file) => file.kind === "asset")) : files;
+    const built = options.fragment === true ? fragmentFiles(loweredPages, files.filter((file) => file.kind === "asset")) : files;
+    const output = options.templates === undefined ? built : [...built, ...templateFiles(loweredPages, files, options.templates)];
 
     return {
       ok: true,

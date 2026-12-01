@@ -196,6 +196,8 @@ export interface RepeatFilter extends NodeBase {
   readonly state?: StateReference | undefined;
   /** `, unless it is "all"`: the filter is off while the state has this value. */
   readonly unless?: { readonly value: string | number | boolean; readonly span: Span } | undefined;
+  /** D-56: `contains` instead of `is`: the field holds these words (any case); empty words match all. */
+  readonly contains?: true | undefined;
 }
 
 /** F5 step 7: `showing 10 per page using page`. */
@@ -609,6 +611,8 @@ export type F4Statement =
       readonly initial: StateLiteral;
       /** kadam 0.3 (F5 step 7): `, kept in the address` mirrors it in `?name=`. */
       readonly inAddress?: true | undefined;
+      /** D-56: `, kept across visits` keeps it in the browser for the next visit. */
+      readonly acrossVisits?: true | undefined;
     })
   | (NodeBase & { readonly type: "starts-hidden" })
   // kadam 0.3 (F5 step 6, D-41): runtime data.
@@ -630,7 +634,23 @@ export type F4Statement =
       readonly key?: "Escape" | "Enter";
       readonly effects: readonly Effect[];
     })
-  | (NodeBase & { readonly type: "text-binding"; readonly state: StateReference })
+  /** D-56: `it remembers todos, a list where each todo has a title as text`: records kept in the page. */
+  | (NodeBase & {
+      readonly type: "list-state";
+      readonly name: string;
+      readonly nameSpan: Span;
+      readonly shape: NodeBase & { readonly type: "data-shape"; readonly item: string; readonly itemSpan: Span; readonly fields: readonly ShapeField[] };
+      readonly acrossVisits?: true | undefined;
+    })
+  /** D-56: `its words go into query`: what is typed into a field is a text state. */
+  | (NodeBase & { readonly type: "field-binding"; readonly state: StateReference })
+  | (NodeBase & {
+      readonly type: "text-binding";
+      /** The first value named; with a template, every value it names is in `template`. */
+      readonly state: StateReference;
+      /** D-56: `the text shows "{count} items in your cart"`: words with values in them. */
+      readonly template?: readonly (string | StateReference)[] | undefined;
+    })
   | (NodeBase & {
       readonly type: "visibility-binding";
       readonly state: StateReference;
@@ -670,7 +690,16 @@ export type Effect =
   /** kadam 0.3 (F6, D-42): `call trackEvent with "hero"` runs a declared external. */
   | { readonly type: "call"; readonly name: string; readonly nameSpan: Span; readonly args: readonly CallArgument[]; readonly span: Span }
   /** kadam 0.3 (F6, D-43): `tell the page "select"` dispatches a DOM event from a component. */
-  | { readonly type: "tell"; readonly event: string; readonly span: Span };
+  | { readonly type: "tell"; readonly event: string; readonly span: Span }
+  /** D-56: `add the words of "newTodo" to todos [as the title]`: a record from what a field says. */
+  | { readonly type: "list-add"; readonly source: string; readonly sourceSpan: Span; readonly field: ElementReference; readonly as: string | null; readonly span: Span }
+  /** D-56: `remove this todo`, inside the list; `clear todos`. */
+  | { readonly type: "list-remove"; readonly item: string; readonly span: Span }
+  | { readonly type: "list-clear"; readonly source: string; readonly span: Span }
+  /** D-56: `show the message "Saved"`: a short notice that screen readers announce. */
+  | { readonly type: "message"; readonly text: string; readonly span: Span }
+  /** D-56: `send count to "/api/orders"` (POST), `put ...`, `patch ...`, `delete "/api/orders/1"`: JSON to any backend. */
+  | { readonly type: "send"; readonly method: "POST" | "PUT" | "PATCH" | "DELETE"; readonly states: readonly StateReference[]; readonly url: string; readonly urlSpan: Span; readonly span: Span };
 
 export type ShapeFieldType = "text" | "number" | "yes/no" | "url";
 

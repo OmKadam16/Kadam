@@ -82,6 +82,7 @@ export const CODE_EXPLANATIONS: readonly CodeExplanation[] = [
   { code: "KDM3055", area: "meaning", meaning: "A web component uses state or events other than tell the page (kadam 0.3, D-43)", reference: "language spec sections 5 to 12" },
   { code: "KDM3060", area: "meaning", meaning: "A server load names a missing function, one that takes values or does not return a list of flat records, or the project has no server module (kadam 0.3, D-44)", reference: "language spec sections 5 to 12" },
   { code: "KDM3061", area: "meaning", meaning: "A server form's function, controls, field types or sent and failed states do not match (kadam 0.3, D-44)", reference: "language spec sections 5 to 12" },
+  { code: "KDM3062", area: "meaning", meaning: "A page and the backend's OpenAPI description do not agree: an address, a method, a field or its type (D-56)", reference: "docs/backends.md" },
   { code: "KDM4001", area: "project", meaning: "Missing or invalid kadam.json", reference: "docs/project-manifest.md" },
   { code: "KDM4002", area: "project", meaning: "Page file is missing or unreadable", reference: "docs/project-manifest.md" },
   { code: "KDM4003", area: "project", meaning: "Asset is missing, outside the project root, or unsupported", reference: "docs/project-manifest.md" },

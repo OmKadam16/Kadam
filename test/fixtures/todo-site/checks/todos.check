@@ -1,0 +1,17 @@
+# Add, remove and clear todos; the list is kept across visits.
+click "Clear all"
+expect "Nothing to do" shown
+type "New todo" "Buy milk"
+click "Add"
+expect "Buy milk" shown
+expect "Nothing to do" hidden
+type "New todo" "Walk dog"
+click "Add"
+click todo2-button2[1]
+expect "Buy milk" hidden
+expect "Walk dog" shown
+open /
+expect "Walk dog" shown
+click "Clear all"
+expect "Nothing to do" shown
+expect no problems

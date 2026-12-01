@@ -54,6 +54,12 @@ export interface KadamManifest {
    */
   readonly siteUrl?: string | undefined;
   /**
+   * D-56: the backend. `url` is where paths such as "/orders" go (none: this
+   * site); `signIn` is the page a 401 answer sends people to; `schema` is an
+   * OpenAPI file the pages are checked against.
+   */
+  readonly api?: { readonly url: string | null; readonly signIn: string | null; readonly schema: string | null } | undefined;
+  /**
    * kadam 0.3: extra min-width breakpoints, e.g. { "wide": 1440 }, used as
    * `on wide screens, ...`. Values are viewport widths in px.
    */
@@ -118,6 +124,7 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   "outDir",
   "basePath",
   "siteUrl",
+  "api",
   "breakpoints",
   "fonts",
   "theme",
@@ -404,6 +411,28 @@ export function loadManifest(
         rootSpan,
         'use an origin such as "https://example.com"; put any subpath in basePath',
       );
+    }
+  }
+
+  // D-56: the backend
+  if ("api" in raw) {
+    const value = raw.api;
+    const hint = 'use "api": "https://api.example.com", or { "url": "https://api.example.com", "signIn": "/login/", "schema": "openapi.json" }';
+    const object = typeof value === "string" ? { url: value } : typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    if (object === null) diagnostics.error("KDM4001", "'api' in kadam.json must be an address or an object", rootSpan, hint);
+    else {
+      for (const key of Object.keys(object)) {
+        if (!["url", "signIn", "schema"].includes(key)) diagnostics.error("KDM4001", `'api' has no setting ${JSON.stringify(key)}`, rootSpan, "its settings are url, signIn and schema");
+      }
+      if (object.url !== undefined && !isApiOrigin(object.url)) {
+        diagnostics.error("KDM4001", `'api' url ${JSON.stringify(object.url)} must be an https address (http only for localhost)`, rootSpan, hint);
+      }
+      if (object.signIn !== undefined && (typeof object.signIn !== "string" || !object.signIn.startsWith("/"))) {
+        diagnostics.error("KDM4001", "'api' signIn must be a path on this site, such as \"/login/\"", rootSpan, hint);
+      }
+      if (object.schema !== undefined && (typeof object.schema !== "string" || !/\.json$/.test(object.schema))) {
+        diagnostics.error("KDM4001", "'api' schema must be an OpenAPI .json file in the project", rootSpan, hint);
+      }
     }
   }
 
@@ -933,6 +962,7 @@ export function loadManifest(
     outDir: typeof raw.outDir === "string" ? raw.outDir : "dist",
     basePath: typeof raw.basePath === "string" ? raw.basePath : undefined,
     siteUrl: typeof raw.siteUrl === "string" ? raw.siteUrl.replace(/\/$/, "") : undefined,
+    api: readApi(raw.api),
     fonts: readFonts(raw.fonts),
     theme: typeof raw.theme === "string" ? raw.theme : undefined,
     connect: Array.isArray(raw.connect) ? (raw.connect as string[]) : undefined,
@@ -1024,4 +1054,26 @@ export function discoverPages(projectRoot: string): { source: string; route: str
   };
   walk(root, "");
   return out.sort((a, b) => (a.route < b.route ? -1 : a.route > b.route ? 1 : 0));
+}
+
+/** D-56: an https address for the backend, or http on this machine. */
+function isApiOrigin(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    return (url.protocol === "https:" || (url.protocol === "http:" && local)) && url.username === "" && url.password === "" && url.search === "" && url.hash === "";
+  } catch {
+    return false;
+  }
+}
+
+function readApi(value: unknown): KadamManifest["api"] {
+  const object = typeof value === "string" ? { url: value } : typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  if (object === null) return undefined;
+  return {
+    url: isApiOrigin(object.url) ? object.url.replace(/\/$/, "") : null,
+    signIn: typeof object.signIn === "string" && object.signIn.startsWith("/") ? object.signIn : null,
+    schema: typeof object.schema === "string" ? object.schema : null,
+  };
 }

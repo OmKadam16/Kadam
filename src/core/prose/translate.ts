@@ -210,7 +210,7 @@ const VOCABULARY: readonly string[] = [
   ...SIZE_WORDS,
   ...Object.keys(STYLE_WORDS),
   ...Object.keys(BOX_WORDS),
-  "email", "phone", "date", "url", "file",
+  "email", "phone", "date", "url", "file", "search", "password",
   ...NAMED_COLORS,
   "says", "shows", "called", "with", "without", "and", "on", "the", "left", "right", "after", "that", "gap", "of", "decorative", "but",
 ];
@@ -467,15 +467,20 @@ class Translator {
     const visit = (element: Element): void => {
       if (element.name !== "") named.set(element.name.toLowerCase(), element);
       if (element.alias !== undefined && element.alias !== "" && !named.has(element.alias)) named.set(element.alias, element);
+      // D-56: a field by its label: `the new todo field` is the input labelled "New todo".
+      for (const statement of element.statements) {
+        const label = /^the label says "((?:[^"\\]|\\.)*)"$/.exec(statement.line)?.[1]?.toLowerCase();
+        if (label !== undefined && !named.has(label)) named.set(label, element);
+      }
       element.children.forEach(visit);
     };
     visit(root);
     const find = (words: string): Element | undefined => {
       const plain = words.trim().toLowerCase();
       return named.get(plain) ?? named.get(plain.replace(/\s+/g, "")) ?? named.get(camel(plain.split(/\s+/)).toLowerCase())
-        ?? named.get(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group|tab)$/, "")) ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`)
+        ?? named.get(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group|tab|field|input|text field)$/, "")) ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`)
         // `the fruit list` after the header was renamed `Fruit panel:` (fruit1): the kind word is not part of the name.
-        ?? named.get(`${camel(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group|tab)$/, "").split(/\s+/)).toLowerCase()}1`);
+        ?? named.get(`${camel(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group|tab|field|input|text field)$/, "").split(/\s+/)).toLowerCase()}1`);
     };
     // `open dialog "checkoutDialog"` for the header `Checkout dialog:` (checkout1): a quoted name may be
     // the header's words run together, as in the block examples. A name that is neither stays as written,
@@ -526,6 +531,11 @@ class Translator {
       }
       const quoted = JSON.stringify(target.name);
       if (verb === "starts on") return `it starts on ${quoted}`;
+      if (verb.startsWith("add words to ")) {
+        const [source, ...rest] = verb.slice("add words to ".length).split(" ");
+        return `when clicked, add the words of ${quoted} to ${source}${rest.length > 0 ? ` ${rest.join(" ")}` : ""}`;
+      }
+      if (verb.startsWith("shows when ")) return `${verb.slice("shows when ".length)}, it shows ${target.name}`;
       if (verb === "focuses" || verb === "moves focus to") return `when clicked, focus ${quoted}`;
       if (verb === "toggles" || verb === "opens and closes" || verb === "shows and hides") return `when clicked, flip ${quoted}`;
       if (verb === "hides" || verb === "closes") return `when clicked, hide ${quoted}`;
@@ -564,8 +574,24 @@ class Translator {
       named.set(toggle.name.toLowerCase(), toggle);
     };
     root.children.forEach(fold);
+    // D-56: words with remembered values in them (`Text says "{count} items".`) follow those values.
+    const remembered = new Set<string>();
+    const remembers = (element: Element): void => {
+      for (const statement of element.statements) {
+        const name = /^it remembers ([a-z][A-Za-z0-9]*),/.exec(statement.line)?.[1];
+        if (name !== undefined) remembered.add(name);
+      }
+      element.children.forEach(remembers);
+    };
+    remembers(root);
     const shape = (element: Element): void => {
       element.children.forEach(shape);
+      for (const statement of element.statements) {
+        const said = /^the text says ("(?:[^"\\]|\\.)*")$/.exec(statement.line)?.[1];
+        if (said === undefined) continue;
+        const names = [...said.matchAll(/\{([a-z][A-Za-z0-9]*)(?: of [a-z][A-Za-z0-9]*)?\}/g)].map((match) => match[1]!);
+        if (names.length > 0 && names.every((name) => remembered.has(name))) (statement as { line: string }).line = `the text shows ${said}`;
+      }
       // D-55: `Tabs:` is a tab group only when it holds tabs (`Monthly tab:`); otherwise it is a box, as before.
       if (element.kind === "tab group" && !element.children.some((child) => child.kind === "tab")) element.kind = "container";
       // `Text says "0". The text shows count of cart.`: the remembered value replaces the placeholder.
@@ -1190,6 +1216,21 @@ class Translator {
         return;
       }
       target.foldsOnPhones = span;
+      return;
+    }
+    // D-56: When it is sent, it shows the thanks note. / When sending fails, it shows the sorry note.
+    // While loading, it shows the loading note. (and when there are none, when loading fails)
+    const note = /^(when it is sent|when sending fails|while loading|when there are none|when loading fails), it shows (?:the )?([a-z][a-z0-9 ]*)$/.exec(lowerFirstWords(text, list).replace(/ ,/g, ","));
+    if (note !== null && !accepts(lowerFirst(text))) {
+      target.statements.push({ line: `${REF}shows when ${note[1]}${REF}${note[2]}`, span });
+      return;
+    }
+    // D-56: When clicked, add the words of the new todo field to todos.
+    const adding = /^when clicked, add the words of (?:the )?([a-z][a-z0-9 ]*?) to ([a-z][A-Za-z0-9]*)( as the [a-z][A-Za-z0-9]*)?$/.exec(lowerFirstWords(text, list).replace(/ ,/g, ","));
+    if (adding !== null && !accepts(lowerFirst(text))) {
+      const source = list.find((word) => word.lower === adding[2])?.text ?? adding[2]!;
+      const as = adding[3] === undefined ? "" : ` as the ${list.find((word) => word.lower === adding[3]!.trim().split(" ").at(-1))?.text ?? adding[3]!.trim().split(" ").at(-1)}`;
+      target.statements.push({ line: `${REF}add words to ${source}${as}${REF}${adding[1]}`, span });
       return;
     }
     // D-55: It starts on the yearly tab.
@@ -2091,6 +2132,12 @@ export function rephrase(sentence: string): string[] | null {
   if ((m = /^(?:the text|its text|it) is (gray|grey)$/.exec(s)) !== null) return [`the text is ${textColor(m[1]!)}`];
   // it is labelled "Breadcrumb" (a navigation bar)
   if ((m = /^(?:it is labell?ed|its label is|it is called) ("[^"]+")$/.exec(s)) !== null) return [`the label says ${m[1]}`];
+  // It remembers theme, text that starts as "light", across visits. / It remembers count, a number starting at 0.
+  if ((m = /^it remembers ([a-z][A-Za-z0-9]*),? (?:an? )?(boolean|number|text|piece of text|word|true or false value|yes or no value) (?:that starts|starting) (?:as|at|with|on) (.+?)(?:,? (?:and is )?(kept )?(across visits|in the address))?$/.exec(s)) !== null) {
+    const type = m[2] === "piece of text" || m[2] === "word" ? "text" : /true or false|yes or no/.test(m[2]!) ? "boolean" : m[2]!;
+    const kept = m[5] === undefined ? "" : `, kept ${m[5]}`;
+    return [`it remembers ${m[1]}, a ${type} that starts as ${m[3]}${kept}`];
+  }
   // It takes an email address. / It accepts a phone number.
   if ((m = /^it (?:takes|accepts|asks for|is for) (?:an? )?(email address(?:es)?|emails?|phone numbers?|telephone numbers?|dates?|web address(?:es)?|urls?|links?|colou?rs?|files?)$/.exec(s)) !== null) {
     const what = m[1]!.replace(/^colou?rs?$/, "colors").replace(/^(?:telephone|phone) numbers?$/, "phone numbers").replace(/^(?:emails?|email address(?:es)?)$/, "email addresses")
@@ -2361,4 +2408,7 @@ const FIELD_TYPE_WORDS: Readonly<Record<string, string>> = {
   color: "it accepts colors",
   colour: "it accepts colors",
   file: "it accepts files",
+  search: "it accepts search terms",
+  password: "it accepts passwords",
+  number: "it accepts numbers",
 };

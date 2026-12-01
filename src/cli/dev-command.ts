@@ -9,6 +9,8 @@ interface DevArguments {
   readonly basePath: string | undefined;
   readonly openBrowser: boolean;
   readonly poll: boolean;
+  /** D-56: the developer's backend, e.g. http://localhost:8000. */
+  readonly api: string | undefined;
 }
 
 export async function runDevCommand(
@@ -29,6 +31,7 @@ export async function runDevCommand(
       basePath: parsed.basePath,
       openBrowser: parsed.openBrowser,
       poll: parsed.poll,
+      ...(parsed.api === undefined ? {} : { api: parsed.api }),
     });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -53,6 +56,7 @@ export async function runDevCommand(
       : "kadam dev: waiting for a successful build",
   );
   console.log(`kadam dev: serving ${server.url}`);
+  if (parsed.api !== undefined) console.log(`kadam dev: what the site does not have goes to ${parsed.api}`);
   console.log("kadam dev: press Ctrl+C to stop");
 
   let stopping = false;
@@ -83,6 +87,7 @@ function parseDevArguments(
   let basePath: string | undefined;
   let noOpen = false;
   let poll = false;
+  let api: string | undefined;
 
   for (let index = 0; index < rawArgs.length; index += 1) {
     const argument = rawArgs[index]!;
@@ -144,6 +149,24 @@ function parseDevArguments(
       }
       port = parsedPort;
       portExplicit = true;
+      continue;
+    }
+    // D-56: --api http://localhost:8000
+    if (argument === "--api" || argument.startsWith("--api=")) {
+      const value = argument === "--api" ? rawArgs[index + 1] : argument.slice("--api=".length);
+      if (argument === "--api") index += 1;
+      let ok = false;
+      try {
+        const url = new URL(value ?? "");
+        ok = url.protocol === "http:" || url.protocol === "https:";
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        console.error("kadam dev: --api needs the backend's address, for example --api http://localhost:8000");
+        return null;
+      }
+      api = value;
       continue;
     }
     if (argument === "--host") {
@@ -230,6 +253,7 @@ function parseDevArguments(
       process.stdout.isTTY === true &&
       process.env.CI === undefined,
     poll,
+    api,
   };
 }
 

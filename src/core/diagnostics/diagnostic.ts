@@ -71,6 +71,7 @@ export type DiagnosticCode =
   | "KDM3055"
   | "KDM3060"
   | "KDM3061"
+  | "KDM3062"
   | "KDM4001"
   | "KDM4002"
   | "KDM4003"

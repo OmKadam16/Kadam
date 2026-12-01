@@ -1,0 +1,32 @@
+kadam 0.4
+
+The page is called "Shop".
+
+Shop section:
+    It has 32px padding.
+    It remembers count, a number that starts as 0.
+    It remembers query, a text that starts as "".
+    A big heading says "Shop".
+    A search input labelled "Search". Its words go into query.
+    Products:
+        It loads products from "/api/products".
+        Each product has a name as text.
+        While loading, it shows the loading note.
+        When there are none, it shows the empty note.
+        When loading fails, it shows the error note.
+        Loading note:
+            Text says "Loading products".
+        Empty note:
+            Text says "No products yet".
+        Error note:
+            Text says "Products could not load".
+        For each product in products:
+            Only where the name of product contains query.
+            Text says "{name}".
+    Text says "{count} in your order".
+    A button says "Add one". When clicked, add 1 to count and show the message "Added to your order".
+    A button says "Order". When clicked, send count to "/api/orders". When it is sent, it shows the thanks note. When sending fails, it shows the sorry note.
+    Thanks note:
+        Text says "Thanks, your order is in".
+    Sorry note:
+        Text says "The order did not go through".

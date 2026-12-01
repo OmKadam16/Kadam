@@ -68,7 +68,7 @@ test("a loaded list compiles to a template, states, and a loader table", () => {
   assert.doesNotMatch(outside, /kadam\.invalid/);
   const js = file(result, "assets/kadam.home.js");
   assert.match(js, /const loaders = \[\["products","\/api\/products.json","home-catalog",\[\["name","text"\],\["price","number"\],\["link","url"\],\["inStock","yes\/no"\]\],"home-loadingNote","home-emptyNote","home-errorNote",\[\["home-tile-card1",\[\["inStock",false,true,null,null\]\],\["price",true\],null,null\]\]\]\];/);
-  assert.match(js, /credentials: "omit"/);
+  assert.match(js, /credentials: credentialsFor\(url\)/);
   assert.match(js, /case "reload"/);
   assert.doesNotMatch(js, /innerHTML|eval\(|new Function/);
   const noscript = file(result, "assets/kadam.home.noscript.css");

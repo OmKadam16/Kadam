@@ -1,0 +1,19 @@
+kadam 0.4
+
+The page is called "Todos".
+
+Todo panel:
+    It has 32px padding.
+    It remembers todos, a list where each todo has a title as text, kept across visits.
+    When there are none, it shows the empty note.
+    A big heading says "Todos".
+    Side by side with 8px gap:
+        An input labelled "New todo".
+        A button says "Add". When clicked, add the words of the new todo field to todos.
+    Empty note:
+        Text says "Nothing to do".
+    For each todo in todos:
+        Side by side with 8px gap:
+            Text says "{title}".
+            A button says "Remove". When clicked, remove this todo.
+    A button says "Clear all". When clicked, clear todos.

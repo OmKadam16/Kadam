@@ -47,6 +47,14 @@ export function matchRepeatModifier(tokens: readonly Token[]): RepeatModifierMat
   if (isAnyWord(first, "only") && isAnyWord(tokens[1], "where")) {
     const hint = 'use: only where the featured of project is true, or only where the status of project is not "archived"';
     const field = fieldAt(tokens, 2);
+    // D-56: only where the name of product contains query
+    if (field !== null && isAnyWord(tokens[6], "contains")) {
+      const words = tokens[7];
+      if (tokens.length === 8 && isString(words)) return { modifier: { type: "filter", filter: { field, negated: false, value: words.value, valueSpan: words.span, contains: true, span } }, diagnostics: [] };
+      const state = readStateReference(tokens.slice(7));
+      if (state === null) return malformed('use: only where the name of product contains query (a text state), or contains "words"');
+      return { modifier: { type: "filter", filter: { field, negated: false, value: "", valueSpan: state.span, state, contains: true, span } }, diagnostics: [] };
+    }
     if (field === null || !isKeyword(tokens[6], "is")) return malformed(hint);
     const negated = isAnyWord(tokens[7], "not");
     const valueToken = tokens[negated ? 8 : 7];

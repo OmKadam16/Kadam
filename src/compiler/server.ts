@@ -92,6 +92,8 @@ function descendants(element: ElementNode): ElementNode[] {
  * fields, with matching types; the sent and failed states are named.
  */
 function checkServerForm(element: ElementNode, server: ServerModule | null, diagnostics: DiagnosticBag): void {
+  // D-56: a button that sends has its own sent and failed notes; those are checked with the send.
+  if (element.kind?.reference.type === "builtin-kind" && element.kind.reference.name === "button") return;
   const action = element.statements.find((statement) => statement.type === "form-action");
   const states = element.statements.filter((statement): statement is Extract<StatementNode, { type: "form-state" }> => statement.type === "form-state");
   if (action?.type !== "form-action" || action.server === undefined) {

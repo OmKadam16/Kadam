@@ -107,7 +107,7 @@ import {
   matchTextBinding,
   matchVisibilityBinding,
 } from "./matchers-f4.js";
-import { readStateLiteral, readStateReference } from "./matchers-f4.js";
+import { matchFieldBinding, readStateLiteral, readStateReference } from "./matchers-f4.js";
 import type { StateLiteral, StateReference } from "../ast/nodes.js";
 import { PROPERTIES, matchPropertySentence, propertyNamed } from "./properties.js";
 import { closestMatches } from "./suggest.js";
@@ -218,6 +218,8 @@ const F8_TEMPLATES: readonly StatementTemplate[] = [
     examples: ["it arranges its children in 3 masonry columns"], match: (tokens) => matchMasonry(tokens) },
   { id: "snap", description: "Children snap while scrolling (carousel)", since: "0.3",
     examples: ["its children snap into place"], match: (tokens) => matchSnap(tokens) },
+  { id: "field-binding", description: "What is typed into a field goes into a text state (D-56)", since: "0.3",
+    examples: ["its words go into query"], match: (tokens) => matchFieldBinding(tokens) },
   { id: "tab-start", description: "The tab a tab group starts on (D-55)", since: "0.3",
     examples: ['it starts on "yearly1"'], match: (tokens) => matchTabStart(tokens) },
   { id: "tab-style", description: "How a tab group's tabs look (D-55)", since: "0.3",

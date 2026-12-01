@@ -1,0 +1,8 @@
+{
+  "kadam": "0.3",
+  "name": "backend-site",
+  "api": {
+    "signIn": "/login/",
+    "schema": "openapi.json"
+  }
+}

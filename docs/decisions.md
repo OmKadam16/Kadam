@@ -2358,3 +2358,100 @@ reported with hints. Tab groups made with `For each` (tabs from data) are not
 covered yet. Tested in Chrome and Safari's engine, including axe and a page
 with JavaScript off (`test/fixtures/tabs-site`).
 
+
+### D-56 — Interactive apps on any backend
+
+**Status:** accepted 2026-12-01, all three parts (approved by the user). (3D is out
+of scope, by the user's choice.)
+
+**Problem.** Kadam should replace HTML and CSS in real apps, whatever the
+server is written in: Node, Python, Ruby, PHP, Go, Java or .NET. Today a page
+can load JSON and a form can post, but a button cannot send data, a page
+cannot hold a list people change, and nothing checks the page against what
+the backend actually sends. The backend's own login (cookies) and CSRF
+protection are not handled either.
+
+**Proposal, in three parts.**
+
+**Part 1. Talk to any backend (built first).** Kadam pages are static files
+any server can serve, and everything they say to the server is plain JSON
+over HTTP, so the backend's language does not matter.
+
+1. *Send from anything.* `When clicked, send cart to "/api/orders".` (POST)
+   with `put`, `patch` and `delete` too, then `When it is sent, ...` and
+   `When sending fails, ...`. Forms can send JSON to any URL, not only to a
+   Kadam server module.
+2. *The backend's own login and protection.* Requests send the site's cookies
+   (same origin), so sessions from Django, Rails, Laravel, Express or Spring
+   just work. A CSRF token is read from the usual cookie or `<meta>` tag
+   (`csrftoken`, `XSRF-TOKEN`, `csrf-token`) and sent in the usual header. A
+   401 answer can send people to a sign-in page: `When signed out, go to
+   page "Login".`
+3. *One address for the API.* `"api": "https://api.example.com"` in
+   `kadam.json`, so pages say `"/orders"`. `kadam dev --api
+   http://localhost:8000` passes those requests to the backend running on the
+   developer's machine.
+4. *Checked against the backend.* `"api": { "schema": "openapi.json" }`.
+   OpenAPI is what FastAPI, Django REST framework, Rails (rswag), Laravel,
+   Spring, ASP.NET and Go tools produce. The compiler checks every load and
+   send against it: the address, the method and every field name and type.
+   A renamed field becomes a build error instead of a broken page.
+5. *Tested on three backend languages.* One contract test runs the same Kadam
+   app against small servers in Node, Python and Ruby (all already on this
+   machine, standard library only). It covers loads, sends, cookies, CSRF,
+   errors and the 401 redirect. There will be written guides for Express,
+   Flask, FastAPI, Django, Rails, Laravel, Go, Spring and ASP.NET. The ones
+   without a runtime here (PHP, Go, Java, .NET) are documented, not tested.
+
+**Part 2. Interactive pages.**
+
+1. *Lists people change.* `It remembers items, a list of text that starts
+   empty.` then `When clicked, add the words of newItem to items.`,
+   `For each item in items:` and `A button says "Remove". When clicked,
+   remove this item.` That covers todo lists, cart lines and tags.
+2. *Text with live values.* `The text says "{count} items in your cart".`
+3. *Search as you type.* `It shows only products whose name contains the
+   words of searchBox.`
+4. *Remembered across visits.* `It remembers theme across visits.` (stored in
+   the browser).
+5. *Messages.* `When clicked, show the message "Saved".` A short notice that
+   screen readers announce, then it goes away.
+6. *Drive and checks for all of it.* For example, `expect items has 3`.
+
+**Part 3. Server-rendered backends (only if you want it, later).** Some apps
+render pages on the server (Jinja, ERB, Blade, Go templates, Thymeleaf).
+`kadam build --target jinja` (and the others) would write templates with the
+page's data slots, so those backends can fill them in.
+
+**Not in scope.** 3D, real-time sockets, file uploads to a backend, and
+payments.
+
+**Implemented 2026-12-01.**
+
+- *Part 1.* `send`, `put`, `patch` and `delete` steps with sent and failed
+  notes. The site's cookies and the CSRF token in the header each framework
+  reads (`X-CSRF-Token` from a `csrf-token` meta tag or `CSRF-TOKEN` cookie,
+  `X-CSRFToken` from `csrftoken`, `X-XSRF-TOKEN` from `XSRF-TOKEN`). The
+  `"api"` setting (`url`, `signIn`, `schema`), `kadam dev --api`, and OpenAPI
+  checks (`KDM3062`). Forms can send to a path on the site. D-41 loads now
+  send the site's own cookies too (`credentials: "same-origin"`; still none
+  to other sites) and follow a 401 to `signIn`. This is the "separate
+  decision" D-41 left for cookies, and it changes the runtime of the two
+  existing pages that load data, `examples/reference/shop` and
+  `test/fixtures/server-shop`. No other page changed.
+- *Tested.* `test/browser/backends.spec.mjs` runs one site against the same
+  backend in Node, Python and Ruby (standard library only), in Chrome and
+  Safari's engine: the redirect to sign in, data behind a session, a send
+  with the session and the CSRF token, a send refused without it, and search,
+  live text and a message.
+- *Part 2.* Live text, `kept across visits`, `show the message`, `its words
+  go into`, `contains` filters, and remembered lists (`add the words of`,
+  `remove this`, `clear`). Rows rendered from a list now carry
+  `data-kdm-of` and `data-kdm-row`, so drive names them (`todo2-button2[1]`).
+  `expect "words" hidden` passes when nothing says them any more.
+- *Part 3.* `kadam build --templates jinja|erb|blade|go|ejs|handlebars`. The
+  ERB output was rendered with Ruby's own ERB, which escapes the fields.
+- *Docs.* `docs/backends.md` has the setup for Express, Flask, FastAPI,
+  Django, Rails, Laravel, Go, Spring and ASP.NET. PHP, Go, Java and .NET were
+  not installed, so those notes are documented, not tested.
+

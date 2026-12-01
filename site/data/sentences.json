@@ -625,6 +625,11 @@
     "examples": "it is hidden unless isOpen of menu1 is true"
   },
   {
+    "name": "What is typed into a field goes into a text state (D-56)",
+    "version": "0.3",
+    "examples": "its words go into query"
+  },
+  {
     "name": "Who said a quote (D-52)",
     "version": "0.3",
     "examples": "it is by \"Maya, Patagonia 2025\""

@@ -20,7 +20,11 @@ export function noscriptStylesheetPath(page: PageIR): string | null {
 }
 
 export function emitRuntimeJs(runtime: IrRuntime): string {
-  const effects = new Set<IrEffect["type"]>(runtime.handlers.flatMap((handler) => handler.effects.map((effect) => effect.type)));
+  const effects = new Set<IrEffect["type"]>([
+    ...runtime.handlers.flatMap((handler) => handler.effects.map((effect) => effect.type)),
+    // D-56: clicks inside list rows use the same steps.
+    ...(runtime.itemHandlers ?? []).flatMap(([, list]) => list.map((effect) => effect.type)),
+  ]);
   const usesState = runtime.states.length > 0;
   const lines: string[] = [HEADER, "", "const nodes = new Map();", 'for (const node of document.querySelectorAll("[data-kdm-id]")) nodes.set(node.getAttribute("data-kdm-id"), node);', ""];
 
@@ -48,6 +52,33 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
 
   // render(): bindings and aria-expanded follow state and visibility.
   const render: string[] = [];
+  if ((runtime.templates ?? []).length > 0) {
+    lines.push(`const templates = ${json(runtime.templates)};`);
+    render.push('  for (const [id, parts] of templates) nodes.get(id).textContent = parts.map((part) => (typeof part === "string" ? part : String(state.get(part[0])))).join("");');
+  }
+  if ((runtime.persisted ?? []).length > 0) {
+    // D-56: kept across visits, in this browser; a stored value of the wrong type is ignored.
+    lines.push(
+      `const persisted = ${json(runtime.persisted)};`,
+      "for (const key of persisted) {",
+      "  try {",
+      '    const kept = JSON.parse(localStorage.getItem(`kadam:${key}`) ?? "null");',
+      "    if (kept !== null && typeof kept === typeof state.get(key)) state.set(key, kept);",
+      "  } catch {",
+      "    // Storage can be off or full; the value starts as written.",
+      "  }",
+      "}",
+    );
+    render.push(
+      "  for (const key of persisted) {",
+      "    try {",
+      "      localStorage.setItem(`kadam:${key}`, JSON.stringify(state.get(key)));",
+      "    } catch {",
+      "      // Storage can be off or full.",
+      "    }",
+      "  }",
+    );
+  }
   if (runtime.textBindings.length > 0) {
     render.push("  for (const [id, key] of texts) nodes.get(id).textContent = String(state.get(key));");
   }
@@ -88,6 +119,9 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     );
   }
 
+  const sends = effects.has("send");
+  // D-56: requests to the backend send the site's cookies and its CSRF token, and a 401 goes to sign in.
+  if (loads || sends) lines.push(...requestJs(runtime.api ?? null), "");
   if (loads) lines.push(...LOADER_JS, "");
   if (runtime.backgroundVideos.length > 0) {
     // F8: play background videos unless motion is reduced; the button pauses and resumes them.
@@ -323,6 +357,78 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
   if (effects.has("flip")) cases.push('      case "toggle": state.set(effect[1], !state.get(effect[1])); break;');
   if (effects.has("add")) cases.push('      case "add": state.set(effect[1], state.get(effect[1]) + effect[2]); break;');
   if (effects.has("reload")) cases.push('      case "reload": load(loaders.find((entry) => entry[0] === effect[1])); break;');
+  const listEffects = effects.has("list-add") || effects.has("list-remove") || effects.has("list-clear");
+  const itemHandlers = runtime.itemHandlers ?? [];
+  if (itemHandlers.length > 0) {
+    // D-56: a click inside a list row runs for that row's record.
+    lines.push(
+      `const itemHandlers = new Map(${json(itemHandlers.map(([id, list]) => [id, list.map(compactEffect)]))});`,
+      "function bindItem(clone, source, record) {",
+      '  for (const node of [clone, ...clone.querySelectorAll("[data-kdm-id]")]) {',
+      '    const effects = itemHandlers.get(node.getAttribute("data-kdm-id"));',
+      '    if (effects !== undefined) node.addEventListener("click", () => run(effects, { source, record }));',
+      "  }",
+      "}",
+      "",
+    );
+  }
+  if (listEffects || (runtime.persistedLists ?? []).length > 0) {
+    lines.push(
+      `const persistedLists = ${json(runtime.persistedLists ?? [])};`,
+      "function keptList(source, fields) {",
+      "  if (!persistedLists.includes(source)) return [];",
+      "  try {",
+      '    const kept = JSON.parse(localStorage.getItem(`kadam:list:${source}`) ?? "[]");',
+      "    return Array.isArray(kept) && kept.length <= 1000 && kept.every((record) => validRecord(record, fields)) ? kept : [];",
+      "  } catch {",
+      "    return [];",
+      "  }",
+      "}",
+      "function keepList(source) {",
+      "  if (!persistedLists.includes(source)) return;",
+      "  try {",
+      "    localStorage.setItem(`kadam:list:${source}`, JSON.stringify(cached.get(source) ?? []));",
+      "  } catch {",
+      "    // Storage can be off or full.",
+      "  }",
+      "}",
+      "function listAdd([, source, field, controlId]) {",
+      "  const node = nodes.get(controlId);",
+      '  const control = node.matches("input, textarea, select") ? node : node.querySelector("input, textarea, select");',
+      "  const words = control.value.trim();",
+      '  if (words === "") return;',
+      "  const entry = loaders.find((candidate) => candidate[0] === source);",
+      '  const record = Object.fromEntries(entry[3].map(([name, type]) => [name, type === "number" ? 0 : type === "yes/no" ? false : ""]));',
+      "  record[field] = words;",
+      "  cached.set(source, [...(cached.get(source) ?? []), record]);",
+      '  control.value = "";',
+      "  keepList(source);",
+      "}",
+      "",
+    );
+    if (effects.has("list-add")) cases.push('      case "list-add": listAdd(effect); break;');
+    if (effects.has("list-remove")) cases.push('      case "list-remove": if (item !== null) { cached.set(item.source, (cached.get(item.source) ?? []).filter((record) => record !== item.record)); keepList(item.source); } break;');
+    if (effects.has("list-clear")) cases.push('      case "list-clear": cached.set(effect[1], []); keepList(effect[1]); break;');
+  }
+  if (effects.has("message")) {
+    // D-56: one message area for the page, in place from the start so screen readers announce it.
+    lines.push(
+      'const messageArea = document.createElement("div");',
+      'messageArea.className = "kdm-message";',
+      'messageArea.setAttribute("role", "status");',
+      "document.body.append(messageArea);",
+      "let messageTimer = 0;",
+      "function showMessage(text) {",
+      "  messageArea.textContent = text;",
+      "  clearTimeout(messageTimer);",
+      '  messageTimer = setTimeout(() => { messageArea.textContent = ""; }, 4000);',
+      "}",
+      "",
+    );
+    cases.push('      case "message": showMessage(effect[1]); break;');
+  }
+  // D-56: the effects after a send run only when it worked.
+  if (sends) cases.push('      case "send": if (!(await send(effect))) { render(); return; } break;');
   if (effects.has("tell")) cases.push('      case "tell": nodes.get(effect[1]).dispatchEvent(new CustomEvent(effect[2], { bubbles: true, composed: true })); break;');
   if (effects.has("call")) {
     // F6 (D-42): externals load on first use; an error stays in the console.
@@ -336,8 +442,31 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     );
     cases.push('      case "call": callExternal(effect); break;');
   }
+  if (sends) {
+    lines.push(
+      "async function send([, method, url, values, sentId, failedId]) {",
+      "  const sent = sentId === null ? null : nodes.get(sentId);",
+      "  const failed = failedId === null ? null : nodes.get(failedId);",
+      '  sent?.setAttribute("data-kdm-hidden", "");',
+      '  failed?.setAttribute("data-kdm-hidden", "");',
+      '  const body = method === "DELETE" ? undefined : JSON.stringify(Object.fromEntries(values.map(([name, key]) => [name, state.get(key)])));',
+      "  let ok = false;",
+      "  try {",
+      '    const headers = { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }), ...csrfHeaders() };',
+      "    const response = await fetch(url, { method, headers, body, credentials: credentialsFor(url) });",
+      "    if (signedOut(response)) return false;",
+      "    ok = response.ok;",
+      "  } catch {",
+      "    ok = false;",
+      "  }",
+      '  (ok ? sent : failed)?.removeAttribute("data-kdm-hidden");',
+      "  return ok;",
+      "}",
+      "",
+    );
+  }
   lines.push(
-    "function run(effects) {",
+    `${sends ? "async " : ""}function run(effects${itemHandlers.length > 0 || listEffects ? ", item = null" : ""}) {`,
     "  for (const effect of effects) {",
     "    switch (effect[0]) {",
     ...cases,
@@ -354,6 +483,20 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     lines.push(
       "// Toggles announce what they control only once the runtime has loaded.",
       'for (const [id, targets] of controllers) nodes.get(id).setAttribute("aria-controls", targets.map((target) => nodes.get(target).id).join(" "));',
+    );
+  }
+  if ((runtime.fieldBindings ?? []).length > 0) {
+    // D-56: typing updates the state, and everything that follows it (text, lists, filters).
+    lines.push(
+      `for (const [id, key] of ${json(runtime.fieldBindings)}) {`,
+      "  const node = nodes.get(id);",
+      '  const control = node.matches("input, textarea, select") ? node : node.querySelector("input, textarea, select");',
+      "  control.value = String(state.get(key));",
+      '  control.addEventListener("input", () => {',
+      "    state.set(key, control.value);",
+      "    run([]);",
+      "  });",
+      "}",
     );
   }
   const keyed = runtime.handlers.some((handler) => handler.trigger === "key");
@@ -396,6 +539,16 @@ function compactEffect(effect: IrEffect): readonly unknown[] {
       return ["add", effect.key, effect.amount];
     case "reload":
       return ["reload", effect.source];
+    case "send":
+      return ["send", effect.method, effect.url, effect.values, effect.sent, effect.failed];
+    case "message":
+      return ["message", effect.text];
+    case "list-add":
+      return ["list-add", effect.source, effect.field, effect.control];
+    case "list-remove":
+      return ["list-remove", effect.source];
+    case "list-clear":
+      return ["list-clear", effect.source];
     case "call":
       return ["call", effect.module, effect.name, effect.args];
     case "tell":
@@ -416,11 +569,13 @@ export function emitNoscriptCss(page: PageIR): string {
   const blocks: string[] = ["/* Generated by Kadam. Do not edit. Loaded only when JavaScript is off. */"];
   // kadam 0.3 (D-41): with JavaScript off, data cannot load: show only the error state.
   const loaderStates = new Set([
-    ...(page.runtime?.loaders ?? []).flatMap((loader) => [loader.loading, loader.empty]),
+    ...(page.runtime?.loaders ?? []).flatMap((loader) => [loader.loading, loader.empty].filter((id): id is string => id !== null)),
     // D-44: without JavaScript, the server shows a form's sent or failed state itself.
     ...(page.runtime?.forms ?? []).flatMap(([, sent, failed]) => [sent, failed]),
+    ...(page.runtime?.sendStates ?? []),
   ]);
   for (const loader of page.runtime?.loaders ?? []) {
+    if (loader.loading === null) continue;
     blocks.push(`[data-kdm-id="${loader.loading}"] {\n  display: none !important;\n}`);
   }
   const visit = (element: IrElement): void => {
@@ -447,6 +602,29 @@ export function runtimeCssBlocks(page: PageIR, breakpointQuery: (breakpoint: "ph
   const runtime = page.runtime;
   if (runtime === undefined) return [];
   const blocks = ["[data-kdm-hidden] {\n  display: none !important;\n}"];
+  if (runtime.handlers.some((handler) => handler.effects.some((effect) => effect.type === "message"))) {
+    blocks.push([
+      ".kdm-message {",
+      "  position: fixed;",
+      "  left: 50%;",
+      "  bottom: 24px;",
+      "  z-index: 1000;",
+      "  max-width: min(480px, calc(100vw - 32px));",
+      "  padding: 12px 18px;",
+      "  border-radius: 10px;",
+      "  background-color: #111827;",
+      "  color: #FFFFFF;",
+      "  font: inherit;",
+      "  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);",
+      "  translate: -50% 0;",
+      "}",
+      "",
+      ".kdm-message:empty {",
+      "  padding: 0;",
+      "  box-shadow: none;",
+      "}",
+    ].join("\n"));
+  }
   if (runtime.effects.some(([, effect]) => effect === "pixels")) {
     blocks.push([
       ".kdm-cursor-layer {",
@@ -615,8 +793,9 @@ const LOADER_JS: readonly string[] = [
   "}",
   "const cached = new Map();",
   "function shapeList(records, [, filters, sort, limit, paging]) {",
-  "  let list = records.filter((record) => filters.every(([field, negated, value, key, unless]) => {",
+  "  let list = records.filter((record) => filters.every(([field, negated, value, key, unless, contains]) => {",
   "    if (key !== null && unless !== null && state.get(key) === unless) return true;",
+  "    if (contains === \"contains\") return String(record[field] ?? \"\").toLowerCase().includes(String(key === null ? value : state.get(key)).toLowerCase());",
   "    return (record[field] === (key === null ? value : state.get(key))) !== negated;",
   "  }));",
   "  if (sort !== null) {",
@@ -638,6 +817,9 @@ const LOADER_JS: readonly string[] = [
   "    text.data = text.data.replace(FIELD, (_, name) => String(record[name]));",
   "  }",
   "  for (const node of [root, ...root.querySelectorAll(\"*\")]) {",
+  "    // A copy is not the element itself, but it says which element it was made from (D-56).",
+  "    const of = node.getAttribute(\"data-kdm-id\");",
+  "    if (of !== null) node.setAttribute(\"data-kdm-of\", of);",
   "    node.removeAttribute(\"data-kdm-id\");",
   "    node.removeAttribute(\"id\");",
   "    for (const attribute of [...node.attributes]) {",
@@ -651,6 +833,14 @@ const LOADER_JS: readonly string[] = [
   "}",
   "async function load(entry) {",
   "  const [source, url, containerId, fields, loadingId, emptyId, errorId] = entry;",
+  "  // D-56: rows the server already wrote into the page (kadam build --templates) are not fetched again.",
+  "  if (nodes.get(containerId).hasAttribute(\"data-kdm-served\")) return;",
+  "  // D-56: a remembered list has nothing to load; it starts empty, or as kept from the last visit.",
+  "  if (url === null) {",
+  "    if (!cached.has(source)) cached.set(source, typeof keptList === \"function\" ? keptList(source, fields) : []);",
+  "    showRecords(entry);",
+  "    return;",
+  "  }",
   "  requests.get(source)?.abort();",
   "  cached.delete(source);",
   "  const controller = new AbortController();",
@@ -664,7 +854,8 @@ const LOADER_JS: readonly string[] = [
   "  nodes.get(containerId).setAttribute(\"aria-busy\", \"true\");",
   "  let records = null;",
   "  try {",
-  "    const response = await fetch(url, { credentials: \"omit\", signal: controller.signal, headers: { accept: \"application/json\" } });",
+  "    const response = await fetch(url, { credentials: credentialsFor(url), signal: controller.signal, headers: { accept: \"application/json\" } });",
+  "    if (signedOut(response)) return;",
   "    const text = response.ok ? await response.text() : \"\";",
   "    if (response.ok && text.length <= 2000000) {",
   "      const data = JSON.parse(text);",
@@ -693,15 +884,18 @@ const LOADER_JS: readonly string[] = [
   "  let count = 0;",
   "  for (const list of lists) {",
   "    const template = document.querySelector(`template[data-kdm-template=\"${list[0]}\"]`);",
+  "    let row = 0;",
   "    for (const record of shapeList(records, list)) {",
   "      const clone = template.content.firstElementChild.cloneNode(true);",
+  "      clone.setAttribute(\"data-kdm-row\", String((row += 1)));",
+  "      if (typeof bindItem === \"function\") bindItem(clone, source, record);",
   "      fill(clone, record);",
   "      template.before(clone);",
   "      rendered.get(source).push(clone);",
   "      count += 1;",
   "    }",
   "  }",
-  "  nodes.get(emptyId).toggleAttribute(\"data-kdm-hidden\", count !== 0);",
+  "  if (emptyId !== null) nodes.get(emptyId).toggleAttribute(\"data-kdm-hidden\", count !== 0);",
   "}",
 ];
 
@@ -737,3 +931,34 @@ const ADDRESS_JS: readonly string[] = [
   "  if (next !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(history.state, \"\", next);",
   "}",
 ];
+
+/** D-56: what every request to a backend shares. */
+function requestJs(api: { readonly url: string | null; readonly signIn: string | null } | null): string[] {
+  return [
+    `const API = ${json(api?.url ?? null)};`,
+    `const SIGN_IN = ${json(api?.signIn ?? null)};`,
+    "// The site's own cookies go with requests to it; the backend named in kadam.json gets them too.",
+    'const credentialsFor = (url) => (API !== null && url.startsWith(API) ? "include" : "same-origin");',
+    "function cookie(name) {",
+    '  const found = document.cookie.split("; ").find((part) => part.startsWith(`${name}=`));',
+    "  return found === undefined ? null : decodeURIComponent(found.slice(name.length + 1));",
+    "}",
+    "// The CSRF token where Rails, Laravel, Django, Spring and Express put it, in the header each reads.",
+    "function csrfHeaders() {",
+    "  const headers = {};",
+    '  const meta = document.querySelector(\'meta[name="csrf-token"]\')?.getAttribute("content");',
+    '  const plain = meta ?? cookie("CSRF-TOKEN");',
+    '  if (plain) headers["x-csrf-token"] = plain;',
+    '  const django = cookie("csrftoken");',
+    '  if (django !== null) headers["x-csrftoken"] = django;',
+    '  const xsrf = cookie("XSRF-TOKEN");',
+    '  if (xsrf !== null) headers["x-xsrf-token"] = xsrf;',
+    "  return headers;",
+    "}",
+    "function signedOut(response) {",
+    "  if (response.status !== 401 || SIGN_IN === null) return false;",
+    "  location.assign(SIGN_IN);",
+    "  return true;",
+    "}",
+  ];
+}

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { formatDiagnostics } from "../core/diagnostics/format.js";
@@ -42,6 +42,8 @@ export interface DevServerOptions {
   readonly poll?: boolean | undefined;
   readonly watch?: boolean | undefined;
   readonly logger?: ((message: string) => void) | undefined;
+  /** D-56: a backend on this machine (http://localhost:8000); requests the site cannot answer go to it. */
+  readonly api?: string | undefined;
 }
 
 export interface DevServer {
@@ -126,6 +128,17 @@ export async function createDevServer(
     }
 
     const method = req.method ?? "GET";
+    // D-56: with --api, what is not a page or a file of the site goes to the backend,
+    // with its method, cookies and body, so the backend's login and CSRF work as in production.
+    if (options.api !== undefined && !(req.url ?? "").startsWith(DEV_PREFIX)) {
+      const snapshot = session.snapshot;
+      const pathname = (req.url ?? "/").split("?")[0]!;
+      const local = snapshot !== null && (method === "GET" || method === "HEAD") && resolveRequestPath(pathname, basePath, new Set(snapshot.files.keys())).kind !== "not-found";
+      if (!local) {
+        forwardToBackend(req, res, options.api);
+        return;
+      }
+    }
     if (method !== "GET" && method !== "HEAD") {
       res.setHeader("Allow", "GET, HEAD");
       sendText(res, 405, "Method Not Allowed");
@@ -626,4 +639,26 @@ function openBrowserUrl(url: string): void {
   } catch {
     // Opening a browser is best effort.
   }
+}
+
+/** D-56: pass one request to the developer's backend and its answer back. */
+function forwardToBackend(req: IncomingMessage, res: ServerResponse, api: string): void {
+  const target = new URL(req.url ?? "/", api);
+  const headers = { ...req.headers, host: target.host };
+  const outgoing = httpRequest(target, { method: req.method, headers }, (answer) => {
+    // The site's own security headers stay; the backend's cookies and status pass through.
+    for (const [name, value] of Object.entries(answer.headers)) {
+      if (value !== undefined && name !== "content-security-policy") res.setHeader(name, value);
+    }
+    res.statusCode = answer.statusCode ?? 502;
+    answer.pipe(res);
+  });
+  outgoing.on("error", () => {
+    if (!res.headersSent) {
+      res.statusCode = 502;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    }
+    res.end(`kadam dev: the backend at ${api} did not answer; is it running?`);
+  });
+  req.pipe(outgoing);
 }

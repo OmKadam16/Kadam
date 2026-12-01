@@ -229,8 +229,10 @@ export function matchFormAction(tokens: readonly Token[]): Body {
   }
   const hint = 'for example: it sends to "https://example.com/subscribe"';
   if (tokens.length !== 4 || !isString(url)) return fail("a form sends to one quoted URL", tokens, hint);
-  if (!isAbsoluteHttpUrl(url.value)) {
-    return fail(`form destination ${JSON.stringify(url.value)} must be an absolute http or https URL`, [url], hint);
+  // D-56: a path on this site (`"/contact"`) goes to the site's own backend.
+  const local = /^\/(?!\/)[^\s"<>]*$/.test(url.value);
+  if (!local && !isAbsoluteHttpUrl(url.value)) {
+    return fail(`form destination ${JSON.stringify(url.value)} must be a path on this site ("/contact") or an absolute http or https URL`, [url], hint);
   }
   return ok({ type: "form-action", url: url.value, urlSpan: url.span, span: spanFromTokens(tokens) });
 }

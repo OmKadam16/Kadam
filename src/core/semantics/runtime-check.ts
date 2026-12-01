@@ -68,7 +68,7 @@ export function usesRuntime(elements: readonly ElementNode[]): boolean {
         element.statements.some((statement) => {
           if (statement.type === "scoped" && statement.scope.kind === "state") return true;
           const type = inner(statement).type;
-          return type === "event" || type === "remember" || type === "text-binding" || type === "visibility-binding" || type === "starts-hidden" || type === "data-load" || type === "form-state" || type === "background-play" || type === "lightbox" || type === "embed" || type === "cursor-effect" ||
+          return type === "event" || type === "remember" || type === "field-binding" || type === "list-state" || type === "text-binding" || type === "visibility-binding" || type === "starts-hidden" || type === "data-load" || type === "form-state" || type === "background-play" || type === "lightbox" || type === "embed" || type === "cursor-effect" ||
             (statement.type === "button-effect" && (statement.effect === "magnetic" || statement.effect === "ripple")) ||
             (statement.type === "text-effect" && statement.effect === "scramble");
         }) ||
@@ -115,6 +115,8 @@ export function checkRuntime(
 ): void {
   const index = indexPage(elements);
   const visibilityTargets = new Map<ElementNode, true>();
+  /** D-56: buttons with a send effect. */
+  const sends = new Set<ElementNode>();
   const bound = new Set<ElementNode>();
   const loaders = checkLoaders(elements, index, diagnostics);
   // F5 step 7: each state kept in the address has its own query name.
@@ -204,6 +206,43 @@ export function checkRuntime(
       case "add-state":
         state(value.state, from, "number", value.amount >= 0 ? "add" : "subtract");
         return;
+      case "message":
+        return;
+      case "list-add":
+      case "list-clear": {
+        const owner = loaders.get(value.source);
+        const listed = owner?.statements.find((s) => s.type === "list-state");
+        if (listed?.type !== "list-state") {
+          diagnostics.error("KDM3012", `nothing on this page remembers a list called ${value.source}`, value.type === "list-add" ? value.sourceSpan : value.span, "remember one first: it remembers todos, a list where each todo has a title as text");
+          return;
+        }
+        if (value.type === "list-clear") return;
+        const field = target(value.field, from);
+        if (field !== null && !["text field", "text area", "dropdown"].includes(kindOf(field) ?? "")) {
+          diagnostics.error("KDM3005", `${field.name} is not a field, so it has no words to add`, value.field.span, "name the text field people type into");
+        }
+        const texts = listed.shape.fields.filter((f) => f.type === "text" || f.type === "url");
+        if (value.as === null && texts.length !== 1) {
+          diagnostics.error("KDM3005", `each ${listed.shape.item} has ${texts.length === 0 ? "no text field" : "more than one text field"}, so say which one gets the words`, value.span,
+            texts.length === 0 ? `give each ${listed.shape.item} a text field` : `end with: as the ${texts[0]!.name}`);
+        } else if (value.as !== null && !texts.some((f) => f.name === value.as)) {
+          diagnostics.error("KDM3005", `each ${listed.shape.item} has no text field ${value.as}`, value.span, `its text fields: ${texts.map((f) => f.name).join(", ") || "none"}`);
+        }
+        return;
+      }
+      case "list-remove": {
+        let ancestor: ElementNode | null = from;
+        while (ancestor !== null && !(ancestor.runtimeList !== undefined && ancestor.runtimeList.item === value.item)) ancestor = index.parents.get(ancestor) ?? null;
+        const owner = ancestor === null ? undefined : loaders.get(ancestor.runtimeList!.source);
+        if (ancestor === null || owner?.statements.some((s) => s.type === "list-state") !== true) {
+          diagnostics.error("KDM3005", `remove this ${value.item} goes inside the list that shows each ${value.item} of a remembered list`, value.span, `put the button under: For each ${value.item} in ...`);
+        }
+        return;
+      }
+      case "send":
+        for (const reference of value.states) state(reference, from, null, "send");
+        sends.add(from);
+        return;
       case "reload":
         if (!loaders.has(value.source)) {
           diagnostics.error("KDM3012", `nothing on this page loads "${value.source}"`, value.span, "reload names the data an element loads with it loads <name> from \"...\"");
@@ -255,8 +294,11 @@ export function checkRuntime(
         const statement = inner(scoped);
         if (statement.type === "event") {
           for (const item of statement.effects) effect(item, element);
+        } else if (statement.type === "field-binding") {
+          state(statement.state, element, "text", "its words go into");
         } else if (statement.type === "text-binding") {
-          state(statement.state, element, null, "the text shows");
+          if (statement.template === undefined) state(statement.state, element, null, "the text shows");
+          else for (const part of statement.template) if (typeof part !== "string") state(part, element, null, "the text shows");
         } else if (statement.type === "visibility-binding") {
           literal(state(statement.state, element, null, "it is hidden unless"), statement.value);
           bound.add(element);
@@ -266,6 +308,27 @@ export function checkRuntime(
     }
   };
   visit(elements);
+
+  // D-56: a button's sent and failed states belong to a send, and name things on the page.
+  const buttons = (list: readonly ElementNode[]): void => {
+    for (const element of list) {
+      if (kindOf(element) === "button") {
+        const states = element.statements.filter((s) => s.type === "form-state");
+        if (states.length > 0 && !sends.has(element)) {
+          diagnostics.error("KDM3005", `${element.name} has a sent state but sends nothing`, states[0]!.span, 'add: when clicked, send count to "/api/orders"');
+        }
+        for (const s of states) {
+          if (s.type !== "form-state") continue;
+          const shown = index.elements.get(s.target);
+          if (shown === undefined || shown === null) {
+            diagnostics.error("KDM3012", `nothing on this page is called ${JSON.stringify(s.target)}`, s.targetSpan, "name a note on this page that says it was sent (or that it failed)");
+          }
+        }
+      }
+      buttons(element.children);
+    }
+  };
+  buttons(elements);
 
   for (const element of visibilityTargets.keys()) {
     if (bound.has(element)) {
@@ -306,6 +369,17 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
       const load = element.statements.find((s) => s.type === "data-load");
       const shape = element.statements.find((s) => s.type === "data-shape");
       const states = element.statements.filter((s): s is Extract<StatementNode, { type: "data-state" }> => s.type === "data-state");
+      // D-56: a remembered list: shown by a list, with an optional empty note and nothing to load.
+      const remembered = element.statements.find((s) => s.type === "list-state");
+      if (remembered?.type === "list-state" && load === undefined) {
+        if (loaders.has(remembered.name)) diagnostics.error("KDM3045", `two elements remember or load "${remembered.name}"`, remembered.nameSpan, "give each list its own name");
+        loaders.set(remembered.name, element);
+        for (const state of states) {
+          if (state.state !== "empty") diagnostics.error("KDM3045", "a remembered list does not load, so it has no loading or error note", state.span, "keep only: when there are none, it shows <note>");
+        }
+        visit(element.children);
+        continue;
+      }
       if (load === undefined) {
         const stray = shape ?? states[0];
         if (stray !== undefined) {
@@ -352,7 +426,8 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
   const FIELD_STATE: Readonly<Record<string, StateType>> = { text: "text", url: "text", number: "number", "yes/no": "boolean" };
   for (const [name, listElements] of lists) {
     const loader = loaders.get(name);
-    const shape = loader?.statements.find((s) => s.type === "data-shape");
+    const listed = loader?.statements.find((s) => s.type === "list-state");
+    const shape = listed?.type === "list-state" ? listed.shape : loader?.statements.find((s) => s.type === "data-shape");
     if (shape === undefined || shape.type !== "data-shape") continue;
     for (const list of listElements) {
       const runtime = list.runtimeList!;
@@ -383,7 +458,7 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
   }
   for (const [name, element] of loaders) {
     if (!lists.has(name)) {
-      const load = element.statements.find((s) => s.type === "data-load")!;
+      const load = element.statements.find((s) => s.type === "data-load" || s.type === "list-state")!;
       diagnostics.error("KDM3045", `${name} is loaded but no list shows it`, load.span, `add a component inside ${element.name}: a ProductCard for each <record> in ${name}`);
     }
   }

@@ -29,6 +29,14 @@ export type IrEffect =
   | { readonly type: "reload"; readonly source: string }
   /** F6 (D-43): dispatch a DOM event named `event` from `from`. */
   | { readonly type: "tell"; readonly from: string; readonly event: string }
+  /** D-56: remembered lists: add what a field says, remove the record clicked in, empty the list. */
+  | { readonly type: "list-add"; readonly source: string; readonly field: string; readonly control: string }
+  | { readonly type: "list-remove"; readonly source: string }
+  | { readonly type: "list-clear"; readonly source: string }
+  /** D-56: a short notice in the page's message area. */
+  | { readonly type: "message"; readonly text: string }
+  /** D-56: JSON to a backend; values are [name, state key]; the sent and failed notes, if any. */
+  | { readonly type: "send"; readonly method: string; readonly url: string; readonly values: readonly (readonly [string, string])[]; readonly sent: string | null; readonly failed: string | null }
   /** F6 (D-42): an external, by its index in `externals`; each argument is [0, value] or [1, state key]. */
   | {
       readonly type: "call";
@@ -40,16 +48,17 @@ export type IrEffect =
 /** kadam 0.3 (D-41): one element that loads data, and the lists that show it. */
 export interface IrLoader {
   readonly source: string;
-  readonly url: string;
+  /** D-56: null for a remembered list, which has nothing to load (and no loading or error note). */
+  readonly url: string | null;
   readonly nodeId: string;
   readonly fields: readonly (readonly [string, "text" | "number" | "yes/no" | "url"])[];
-  readonly loading: string;
-  readonly empty: string;
-  readonly error: string;
+  readonly loading: string | null;
+  readonly empty: string | null;
+  readonly error: string | null;
   readonly lists: readonly {
     readonly template: string;
     /** [field, negated, value, state key or null, unless value or null]; a state key replaces the value. */
-    readonly filters: readonly (readonly [string, boolean, string | number | boolean, string | null, string | number | boolean | null])[];
+    readonly filters: readonly (readonly [string, boolean, string | number | boolean, string | null, string | number | boolean | null, ...(readonly "contains"[])])[];
     readonly sort: readonly [string, boolean] | null;
     readonly limit: number | null;
     /** F5 step 7: [per page, number state key]. */
@@ -96,6 +105,20 @@ export interface IrRuntime {
   readonly lightboxes: readonly string[];
   /** D-55: tab groups, by node id. */
   readonly tabs: readonly string[];
+  /** D-56: the backend's address (paths are joined to it) and the page a 401 sends people to. */
+  readonly api?: { readonly url: string | null; readonly signIn: string | null };
+  /** D-56: notes that say a send worked or failed; hidden until then, with JavaScript off too. */
+  readonly sendStates?: readonly string[];
+  /** D-56: text with values in it: node id, then words and [state key] parts. */
+  readonly templates?: readonly (readonly [string, readonly (string | readonly [string])[]])[];
+  /** D-56: fields whose words go into a text state: node id and state key. */
+  readonly fieldBindings?: readonly (readonly [string, string])[];
+  /** D-56: clicks inside list templates, by node id: they run for the record clicked in. */
+  readonly itemHandlers?: readonly (readonly [string, readonly IrEffect[]])[];
+  /** D-56: remembered lists kept across visits, by name. */
+  readonly persistedLists?: readonly string[];
+  /** D-56: states kept across visits, by key. */
+  readonly persisted?: readonly string[];
   /** D-50: effects the runtime drives: node id and effect. */
   readonly effects: readonly (readonly [string, string])[];
   /** F8: embeds that load when clicked: node id, address, title. */
@@ -130,6 +153,7 @@ export function lowerRuntime(
   nodeIdOf: (element: ElementNode) => string,
   externals: readonly { readonly name: string; readonly href: string }[] = [],
   basePath = "",
+  api: { readonly url: string | null; readonly signIn: string | null } | null = null,
 ): RuntimeLowering | null {
   if (!usesRuntime(elements)) return null;
   const index = indexPage(elements);
@@ -161,6 +185,28 @@ export function lowerRuntime(
   const scopes = new Set<Breakpoint>();
 
   const modules: string[] = [];
+  const sendStates: string[] = [];
+  const fieldBindings: (readonly [string, string])[] = [];
+  // D-56: what each remembered list is, and the elements inside list templates (their clicks run per record).
+  const elementsRemembering = new Map<string, ElementNode>();
+  const inTemplate = new Set<ElementNode>();
+  const itemHandlers: (readonly [string, readonly IrEffect[]])[] = [];
+  const persistedLists: string[] = [];
+  const markTemplates = (list: readonly ElementNode[], inside: boolean): void => {
+    for (const element of list) {
+      for (const s of element.statements) {
+        if (s.type === "list-state") {
+          elementsRemembering.set(s.name, element);
+          if (s.acrossVisits === true) persistedLists.push(s.name);
+        }
+      }
+      const here = inside || element.runtimeList !== undefined;
+      if (here) inTemplate.add(element);
+      markTemplates(element.children, here);
+    }
+  };
+  markTemplates(elements, false);
+  const textTemplates: (readonly [string, readonly (string | readonly [string])[]])[] = [];
   const lowerEffect = (effect: Effect, from: ElementNode): IrEffect => {
     switch (effect.type) {
       case "visibility":
@@ -179,6 +225,42 @@ export function lowerRuntime(
         return { type: "add", key: keyOf(stateFor(effect.state, from)), amount: effect.amount };
       case "reload":
         return { type: "reload", source: effect.source };
+      case "message":
+        return { type: "message", text: effect.text };
+      case "list-add": {
+        const owner = elementsRemembering.get(effect.source);
+        const listed = owner?.statements.find((s) => s.type === "list-state");
+        if (listed?.type !== "list-state") throw new InternalCompilerError(`list ${effect.source} reached lowering undeclared`, effect.span);
+        const field = effect.as ?? listed.shape.fields.find((f) => f.type === "text" || f.type === "url")!.name;
+        return { type: "list-add", source: effect.source, field, control: nodeIdOf(elementFor(effect.field, from)) };
+      }
+      case "list-remove": {
+        let ancestor: ElementNode | null = from;
+        while (ancestor !== null && !(ancestor.runtimeList !== undefined && ancestor.runtimeList.item === effect.item)) ancestor = index.parents.get(ancestor) ?? null;
+        if (ancestor === null) throw new InternalCompilerError(`remove this ${effect.item} reached lowering outside its list`, effect.span);
+        return { type: "list-remove", source: ancestor.runtimeList!.source };
+      }
+      case "list-clear":
+        return { type: "list-clear", source: effect.source };
+      case "send": {
+        const note = (want: "sent" | "failed"): string | null => {
+          const said = from.statements.find((s) => s.type === "form-state" && s.state === want);
+          if (said?.type !== "form-state") return null;
+          const shown = elementFor({ name: said.target, span: said.targetSpan }, from);
+          addAttribute(shown, "data-kdm-hidden");
+          addAttribute(shown, "role", want === "sent" ? "status" : "alert");
+          sendStates.push(nodeIdOf(shown));
+          return nodeIdOf(shown);
+        };
+        return {
+          type: "send",
+          method: effect.method,
+          url: apiAddress(effect.url, api),
+          values: effect.states.map((reference) => [reference.name, keyOf(stateFor(reference, from))] as const),
+          sent: note("sent"),
+          failed: note("failed"),
+        };
+      }
       case "tell":
         return { type: "tell", from: nodeIdOf(from), event: effect.event };
       case "call": {
@@ -236,7 +318,14 @@ export function lowerRuntime(
           openedBy.set(keyOf(state), list);
         }
       }
-      if (statement.type === "text-binding") {
+      if (statement.type === "field-binding") fieldBindings.push([nodeIdOf(element), keyOf(stateFor(statement.state, element))]);
+      if (statement.type === "text-binding" && statement.template !== undefined) {
+        // D-56: words with values in them.
+        const parts = statement.template.map((part) => (typeof part === "string" ? part : [keyOf(stateFor(part, element))] as const));
+        textTemplates.push([nodeIdOf(element), parts]);
+        texts.set(element, statement.template.map((part) => (typeof part === "string" ? part : formatValue(stateFor(part, element).initial.value))).join(""));
+        addAttribute(element, "aria-live", "polite");
+      } else if (statement.type === "text-binding") {
         const state = stateFor(statement.state, element);
         textBindings.push({ nodeId: nodeIdOf(element), key: keyOf(state) });
         texts.set(element, formatValue(state.initial.value));
@@ -250,6 +339,11 @@ export function lowerRuntime(
     for (const statement of element.statements) {
       if (statement.type !== "event") continue;
       const effects = statement.effects.map((effect) => lowerEffect(effect, element));
+      // D-56: a click inside a list's template runs for the record it was made from.
+      if (inTemplate.has(element)) {
+        if (statement.trigger === "click") itemHandlers.push([nodeIdOf(element), effects]);
+        continue;
+      }
       handlers.push({
         nodeId: nodeIdOf(element),
         trigger: statement.trigger,
@@ -327,6 +421,35 @@ export function lowerRuntime(
     addAttribute(failed, "role", "alert");
     forms.push([nodeIdOf(element), nodeIdOf(sent), nodeIdOf(failed), action.server]);
   });
+  // D-56: remembered lists render like loaded data, from records kept in the page.
+  visit(elements, (element) => {
+    const listed = element.statements.find((s) => s.type === "list-state");
+    if (listed?.type !== "list-state" || element.statements.some((s) => s.type === "data-load")) return;
+    const said = element.statements.find((s) => s.type === "data-state" && s.state === "empty");
+    const empty = said?.type === "data-state" ? elementFor({ name: said.target, span: said.targetSpan }, element) : null;
+    if (empty !== null) addAttribute(empty, "data-kdm-hidden");
+    loaders.push({
+      source: listed.name,
+      url: null,
+      nodeId: nodeIdOf(element),
+      fields: listed.shape.fields.map((field) => [field.name, field.type] as const),
+      loading: null,
+      empty: empty === null ? null : nodeIdOf(empty),
+      error: null,
+      lists: (templates.get(listed.name) ?? []).map((list) => ({
+        template: nodeIdOf(list),
+        filters: list.runtimeList!.filters.map((filter) => [
+          filter.field.name, filter.negated, filter.value,
+          filter.state === undefined ? null : keyOf(stateFor(filter.state, list)),
+          filter.unless?.value ?? null,
+          ...(filter.contains === true ? ["contains"] as const : []),
+        ] as const),
+        sort: list.runtimeList!.sort === null ? null : ([list.runtimeList!.sort.field.name, list.runtimeList!.sort.descending] as const),
+        limit: list.runtimeList!.limit,
+        paging: list.runtimeList!.paging === null ? null : ([list.runtimeList!.paging.perPage, keyOf(stateFor(list.runtimeList!.paging.state, list))] as const),
+      })),
+    });
+  });
   visit(elements, (element) => {
     const load = element.statements.find((s) => s.type === "data-load");
     if (load === undefined || load.type !== "data-load") return;
@@ -346,7 +469,7 @@ export function lowerRuntime(
     loaders.push({
       source: load.name,
       // D-44: server routes live under the site's base path.
-      url: load.server === undefined ? load.url : `${basePath}${load.url}`,
+      url: load.server === undefined ? apiAddress(load.url, api) : `${basePath}${load.url}`,
       nodeId: nodeIdOf(element),
       fields: shape.fields.map((field) => [field.name, field.type] as const),
       loading: nodeIdOf(loading),
@@ -362,6 +485,7 @@ export function lowerRuntime(
               filter.value,
               filter.state === undefined ? null : keyOf(stateFor(filter.state, list)),
               filter.unless?.value ?? null,
+              ...(filter.contains === true ? ["contains"] as const : []),
             ] as const,
         ),
         sort: list.runtimeList!.sort === null ? null : ([list.runtimeList!.sort.field.name, list.runtimeList!.sort.descending] as const),
@@ -390,6 +514,16 @@ export function lowerRuntime(
       backgroundVideos,
       lightboxes,
       tabs: tabGroups,
+      ...(api === null ? {} : { api }),
+      ...(sendStates.length === 0 ? {} : { sendStates }),
+      ...(textTemplates.length === 0 ? {} : { templates: textTemplates }),
+      ...(fieldBindings.length === 0 ? {} : { fieldBindings }),
+      ...(itemHandlers.length === 0 ? {} : { itemHandlers }),
+      ...(persistedLists.length === 0 ? {} : { persistedLists }),
+      ...((): { persisted?: string[] } => {
+        const persisted = index.states.filter((declared) => declared.owner.statements.some((s) => s.type === "remember" && s.name === declared.name && s.acrossVisits === true)).map(keyOf);
+        return persisted.length === 0 ? {} : { persisted };
+      })(),
       embeds,
       effects,
     },
@@ -397,4 +531,10 @@ export function lowerRuntime(
     texts,
     ids,
   };
+}
+
+/** D-56: a path such as "/orders" goes to the project's backend when kadam.json names one. */
+export function apiAddress(url: string, api: { readonly url: string | null } | null): string {
+  if (api === null || api.url === null || !url.startsWith("/") || url.startsWith("//")) return url;
+  return `${api.url.replace(/\/$/, "")}${url}`;
 }

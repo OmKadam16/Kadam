@@ -121,6 +121,8 @@ export interface LowerOptions {
   readonly basePath?: string | undefined;
   /** kadam 0.3: the manifest siteUrl, for canonical and share URLs. */
   readonly siteUrl?: string | undefined;
+  /** D-56: the backend from kadam.json. */
+  readonly api?: { readonly url: string | null; readonly signIn: string | null } | undefined;
   /** kadam 0.3: custom fonts from kadam.json. */
   readonly fonts?: Readonly<Record<string, ManifestFont>> | undefined;
   /** kadam 0.3: colors from the project theme file (D-38). */
@@ -175,6 +177,7 @@ export function lowerDocument(
           (element) => identityFor(element, slug).nodeId,
           (pageNode.externals ?? []).map((external) => ({ name: external.name, href: assetUrl(external.file, basePath) })),
           basePath,
+          options.api === undefined ? null : { url: options.api.url, signIn: options.api.signIn === null ? null : `${basePath}${options.api.signIn}` },
         );
   const context: LowerContext = {
     runtime,

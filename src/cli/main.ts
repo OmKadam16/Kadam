@@ -29,6 +29,7 @@ import { runFontsCommand } from "./fonts-command.js";
 import { runOutlineCommand } from "./outline-command.js";
 import { runDriveCommand } from "./drive-command.js";
 import { runTestCommand } from "./test-command.js";
+import { TEMPLATE_ENGINES, type TemplateEngine } from "../compiler/server-templates.js";
 import { serveMcp } from "../mcp/server.js";
 import { compileWebComponents } from "../compiler/web-components.js";
 import { compileProject } from "../compiler/project.js";
@@ -187,6 +188,7 @@ if (first === "build") {
       outDir: parsedArgs.outDir,
       basePath: parsedArgs.basePath,
       fragment: parsedArgs.fragment,
+      ...(parsedArgs.templates === undefined ? {} : { templates: parsedArgs.templates }),
     });
 
     if (!result.ok) {
@@ -369,6 +371,8 @@ interface BuildArguments {
   readonly outDir: string | undefined;
   readonly basePath: string | undefined;
   readonly fragment: boolean;
+  /** D-56: --templates jinja|erb|blade|go|ejs|handlebars */
+  readonly templates?: TemplateEngine | undefined;
   readonly webComponents: boolean;
 }
 
@@ -380,9 +384,20 @@ function parseBuildArguments(rawArgs: readonly string[]): BuildArguments | null 
   let basePath: string | undefined;
   let fragment = false;
   let webComponents = false;
+  let templates: TemplateEngine | undefined;
 
   for (let index = 0; index < rawArgs.length; index += 1) {
     const argument = rawArgs[index]!;
+    if (argument === "--templates") {
+      const value = rawArgs[index + 1];
+      if (value === undefined || !(TEMPLATE_ENGINES as readonly string[]).includes(value)) {
+        console.error(`kadam build: --templates takes one of ${TEMPLATE_ENGINES.join(", ")}`);
+        return null;
+      }
+      templates = value as TemplateEngine;
+      index += 1;
+      continue;
+    }
     if (argument === "--fragment") {
       fragment = true;
       continue;
@@ -499,7 +514,7 @@ function parseBuildArguments(rawArgs: readonly string[]): BuildArguments | null 
     }
   }
 
-  return { source, target, projectDir, outDir, basePath, fragment, webComponents };
+  return { source, target, projectDir, outDir, basePath, fragment, webComponents, ...(templates === undefined ? {} : { templates }) };
 }
 
 /**

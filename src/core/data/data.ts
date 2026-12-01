@@ -113,6 +113,10 @@ export function expandData(page: PageNode, data: ReadonlyMap<string, DataSet | n
         const shape = element.statements.find((statement): statement is Extract<StatementNode, { type: "data-shape" }> => statement.type === "data-shape") ?? null;
         scope = new Map([...loaded, [load.name, { element, shape }]]);
       }
+      // D-56: a remembered list is shown like loaded data.
+      for (const statement of element.statements) {
+        if (statement.type === "list-state") scope = new Map([...scope, [statement.name, { element, shape: statement.shape }]]);
+      }
       if (element.kind?.repeat === undefined) return [{ ...element, children: expandList(element.children, scope) }];
       const runtime = loaded.get(element.kind.repeat.source);
       if (runtime !== undefined) return runtimeRepeat(element, runtime);
@@ -281,7 +285,10 @@ export function expandData(page: PageNode, data: ReadonlyMap<string, DataSet | n
 
     // Filter, then sort (stable; records without the field go last), then limit.
     let records = set.records.filter((record) =>
-      (clause.filters ?? []).every((filter) => (record[filter.field.name] === filter.value) !== filter.negated),
+      (clause.filters ?? []).every((filter) =>
+        filter.contains === true
+          ? String(record[filter.field.name] ?? "").toLowerCase().includes(String(filter.value).toLowerCase())
+          : (record[filter.field.name] === filter.value) !== filter.negated),
     );
     const sort = clause.sort;
     if (sort !== undefined) {
@@ -556,8 +563,13 @@ export function runtimeField(value: string): { readonly name: string; readonly t
  */
 export function checkLoadOrigins(elements: readonly ElementNode[], connect: readonly string[], diagnostics: DiagnosticBag): void {
   for (const element of elements) {
+    // D-56: sends go by the same rules as loads.
+    const addresses: { url: string; urlSpan: Span }[] = [];
     for (const statement of element.statements) {
-      if (statement.type !== "data-load") continue;
+      if (statement.type === "data-load") addresses.push(statement);
+      if (statement.type === "event") for (const effect of statement.effects) if (effect.type === "send") addresses.push(effect);
+    }
+    for (const statement of addresses) {
       const url = statement.url;
       if (url.startsWith("/") && !url.startsWith("//")) continue;
       let parsed: URL | null = null;

@@ -1,0 +1,26 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Shop", "version": "1" },
+  "paths": {
+    "/api/products": {
+      "get": {
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Product" } } } } },
+          "401": { "description": "signed out" }
+        }
+      }
+    },
+    "/api/orders": {
+      "post": {
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } },
+        "responses": { "201": { "description": "taken" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Product": { "type": "object", "properties": { "name": { "type": "string" }, "price": { "type": "number" } }, "required": ["name"] },
+      "Order": { "type": "object", "properties": { "count": { "type": "integer" } }, "required": ["count"] }
+    }
+  }
+}

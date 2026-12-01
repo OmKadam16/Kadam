@@ -76,8 +76,11 @@ function clip(text: string, length = 48): string {
 }
 
 /** What the element says or shows, in one short quoted phrase. */
+/** A loaded or remembered field in a list template reads as {title}. */
+const placeholders = (text: string): string => text.replace(/https:\/\/kadam\.invalid\/field\/[a-z/-]+\/([A-Za-z0-9]+)/g, "{$1}");
+
 function label(element: IrElement): string {
-  if (element.text !== null) return JSON.stringify(clip(element.text.text));
+  if (element.text !== null) return JSON.stringify(clip(placeholders(element.text.text)));
   if (element.field !== null) return `${JSON.stringify(clip(element.field.label, 32))}${element.field.inputType !== "text" ? ` (${element.field.inputType})` : ""}`;
   if (element.image !== null) return element.image.decorative ? "(decorative)" : JSON.stringify(clip(element.image.alt ?? "", 40));
   const content = element.content as { type?: string; title?: string } | undefined;

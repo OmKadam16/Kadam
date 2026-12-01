@@ -1,3 +1,4 @@
+import { matchDataShape } from "./matchers-f5.js";
 import type { CallArgument, ClickStatement, Effect, ElementReference, F4Statement, StateLiteral, StateReference, StateType } from "../ast/nodes.js";
 import type { Token } from "../lexer/token.js";
 import type { StatementMatchBody } from "./statement-types.js";
@@ -24,7 +25,9 @@ export function isF4ClickAction(rest: readonly Token[]): boolean {
   const verb = rest[0]?.text.toLowerCase();
   // `call "+1 555 0100"` is a phone link; `call trackEvent` is an F6 effect.
   if (verb === "call") return isString(rest[1]);
-  return verb === "send" || verb === "download";
+  // `send an email to "..."` is an email link; D-56 `send count to "/api/orders"` is an effect.
+  if (verb === "send") return isAnyWord(rest[1], "an") && isAnyWord(rest[2], "email");
+  return verb === "download";
 }
 
 const EMAIL = /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/;
@@ -160,7 +163,7 @@ function splitAnd(tokens: readonly Token[]): Token[][] {
   return parts;
 }
 
-const EFFECT_VERBS: ReadonlySet<string> = new Set(["show", "hide", "flip", "open", "close", "focus", "set", "add", "subtract", "reload", "call", "tell"]);
+const EFFECT_VERBS: ReadonlySet<string> = new Set(["show", "hide", "flip", "open", "close", "focus", "set", "add", "subtract", "reload", "call", "tell", "send", "put", "patch", "delete", "remove", "clear"]);
 
 /** The click effects added in step 2. `matchClick` (0.1) steps aside for them. */
 export function isEffectList(rest: readonly Token[]): boolean {
@@ -168,11 +171,12 @@ export function isEffectList(rest: readonly Token[]): boolean {
   if (verb === "open") return isAnyWord(rest[1], "dialog");
   // `call "+1 555 0100"` is a phone link; `call trackEvent` runs an external (F6).
   if (verb === "call") return rest[1] !== undefined && rest[1].kind !== "string";
+  if (verb === "send") return !(isAnyWord(rest[1], "an") && isAnyWord(rest[2], "email"));
   return EFFECT_VERBS.has(verb) || (isKeyword(rest[0], "it") && isKeyword(rest[1], "is"));
 }
 
 const EFFECT_HINT =
-  'use show "name", hide "name", flip "name", open dialog "name", close the dialog, focus "name", set count of cart1 to 0, flip isOpen of menu1, add 1 to count of cart1, reload products, call trackEvent with "hero", or it is hidden';
+  'use show "name", hide "name", flip "name", open dialog "name", close the dialog, focus "name", set count of cart1 to 0, flip isOpen of menu1, add 1 to count of cart1, reload products, send count to "/api/orders", call trackEvent with "hero", or it is hidden';
 
 function readEffect(tokens: readonly Token[]): Effect | string {
   const verb = tokens[0]?.text.toLowerCase() ?? "";
@@ -182,6 +186,34 @@ function readEffect(tokens: readonly Token[]): Effect | string {
     if (word === "hidden" || word === "shown") {
       return { type: "visibility", mode: word === "hidden" ? "hide" : "show", target: { name: null, span: tokens[0]!.span } };
     }
+  }
+  // D-56: add the words of "newTodo" to todos [as the title]
+  if (verb === "add" && isKeyword(tokens[1], "the") && isAnyWord(tokens[2], "words") && isAnyWord(tokens[3], "of")) {
+    const usage = 'write: add the words of "newTodo" to todos, or ... to todos as the title';
+    const field = tokens[4];
+    const source = tokens[6];
+    if (!isString(field) || !ELEMENT_NAME.test(field.value) || !isKeyword(tokens[5], "to") || source === undefined || !isWordToken(source) || !STATE_NAME.test(source.text)) return usage;
+    let as: string | null = null;
+    if (tokens.length === 10 && isAnyWord(tokens[7], "as") && isKeyword(tokens[8], "the") && isWordToken(tokens[9]) && STATE_NAME.test(tokens[9]!.text)) as = tokens[9]!.text;
+    else if (tokens.length !== 7) return usage;
+    return { type: "list-add", source: source.text, sourceSpan: source.span, field: { name: field.value, span: field.span }, as, span: spanFromTokens(tokens) };
+  }
+  // D-56: remove this todo | clear todos
+  if (verb === "remove") {
+    const item = tokens[2];
+    if (tokens.length === 3 && isAnyWord(tokens[1], "this") && item !== undefined && isWordToken(item) && STATE_NAME.test(item.text)) return { type: "list-remove", item: item.text, span: spanFromTokens(tokens) };
+    return "write: remove this todo (inside the list that shows todos)";
+  }
+  if (verb === "clear") {
+    const source = tokens[1];
+    if (tokens.length === 2 && source !== undefined && isWordToken(source) && STATE_NAME.test(source.text)) return { type: "list-clear", source: source.text, span: spanFromTokens(tokens) };
+    return "write: clear todos";
+  }
+  // D-56: show the message "Saved"
+  if (verb === "show" && isKeyword(tokens[1], "the") && isAnyWord(tokens[2], "message")) {
+    const words = tokens[3];
+    if (tokens.length === 4 && isString(words) && words.value.trim() !== "" && words.value.length <= 160) return { type: "message", text: words.value, span: spanFromTokens(tokens) };
+    return 'write: show the message "Saved" (at most 160 characters)';
   }
   if (verb === "show" || verb === "hide") {
     const target = readTarget(rest);
@@ -205,6 +237,33 @@ function readEffect(tokens: readonly Token[]): Effect | string {
       return { type: "close-dialog", span: spanFromTokens(tokens) };
     }
     return "write: close the dialog";
+  }
+  // D-56: send count, items to "/api/orders" | put ... to "..." | patch ... | delete "/api/orders/1" | send to "/api/ping"
+  if (verb === "send" || verb === "put" || verb === "patch" || verb === "delete") {
+    const method = verb === "send" ? "POST" : verb === "put" ? "PUT" : verb === "patch" ? "PATCH" : "DELETE";
+    const url = tokens.at(-1);
+    const toAt = tokens.length - 2;
+    const usage = verb === "delete" ? 'write: delete "/api/orders/1"' : `write: ${verb} count, items to "/api/orders" (the values to send, then the address in quotes)`;
+    if (!isString(url)) return usage;
+    if (verb === "delete") {
+      if (tokens.length !== 2) return usage;
+      return { type: "send", method, states: [], url: url.value, urlSpan: url.span, span: spanFromTokens(tokens) };
+    }
+    if (!isKeyword(tokens[toAt], "to")) return usage;
+    const states: StateReference[] = [];
+    let part: Token[] = [];
+    const parts: Token[][] = [part];
+    for (const token of tokens.slice(1, toAt)) {
+      if (token.kind === "comma") parts.push((part = []));
+      else part.push(token);
+    }
+    for (const words of parts) {
+      if (words.length === 0 && parts.length === 1) break;
+      const state = readStateReference(words);
+      if (state === null) return `${usage}; each value is a remembered value, such as count or count of cart1`;
+      states.push(state);
+    }
+    return { type: "send", method, states, url: url.value, urlSpan: url.span, span: spanFromTokens(tokens) };
   }
   if (verb === "reload") {
     const name = tokens[1];
@@ -314,6 +373,20 @@ const TYPES: Readonly<Record<string, StateType>> = { boolean: "boolean", number:
 // it remembers isOpen, a boolean that starts as false
 export function matchRemember(tokens: readonly Token[]): Body {
   if (!isKeyword(tokens[0], "it") || !isAnyWord(tokens[1], "remembers")) return null;
+  // D-56: it remembers todos, a list where each todo has a title as text[, kept across visits]
+  if (tokens[3]?.kind === "comma" && isKeyword(tokens[4], "a") && isAnyWord(tokens[5], "list") && isAnyWord(tokens[6], "where")) {
+    const name = tokens[2]!;
+    if (!isWordToken(name) || !STATE_NAME.test(name.text)) return fail("a list is named like a state: it remembers todos, a list where ...", tokens, "for example: it remembers todos, a list where each todo has a title as text");
+    let shapeTokens = tokens.slice(7);
+    const tail = shapeTokens.map((token) => token.text.toLowerCase());
+    const acrossVisits = tail.length >= 4 && tail.slice(-4).join(" ") === ", kept across visits";
+    if (acrossVisits) shapeTokens = shapeTokens.slice(0, -4);
+    const shaped = matchDataShape(shapeTokens);
+    if (shaped === null || shaped.statement === null || shaped.statement.type !== "data-shape") {
+      return shaped ?? fail("write: it remembers todos, a list where each todo has a title as text", tokens, "the words after where are like a loaded list's: each todo has a title as text, and a done as yes/no");
+    }
+    return ok({ type: "list-state", name: name.text, nameSpan: name.span, shape: shaped.statement, ...(acrossVisits ? { acrossVisits: true as const } : {}), span: spanFromTokens(tokens) });
+  }
   const hint = "for example: it remembers isOpen, a boolean that starts as false";
   const name = tokens[2];
   const valueType = TYPES[tokens[5]?.text.toLowerCase() ?? ""];
@@ -329,12 +402,15 @@ export function matchRemember(tokens: readonly Token[]): Body {
   const tail = valueTokens.map((token) => token.text.toLowerCase());
   const inAddress = tail.length >= 5 && tail.slice(-5).join(" ") === ", kept in the address";
   if (inAddress) valueTokens = valueTokens.slice(0, -5);
+  // D-56: `..., kept across visits`.
+  const acrossVisits = !inAddress && tail.length >= 4 && tail.slice(-4).join(" ") === ", kept across visits";
+  if (acrossVisits) valueTokens = valueTokens.slice(0, -4);
   const initial = readStateLiteral(valueTokens);
   if (initial === null) return fail("a state starts as true, false, a number, or quoted text", tokens.slice(9), hint);
   if (initial.kind !== valueType) {
     return fail(`${name.text} is a ${valueType}, so it cannot start as ${describeLiteral(initial)}`, tokens.slice(9), hint);
   }
-  return ok({ type: "remember", name: name.text, nameSpan: name.span, valueType, initial, ...(inAddress ? { inAddress: true as const } : {}), span: spanFromTokens(tokens) });
+  return ok({ type: "remember", name: name.text, nameSpan: name.span, valueType, initial, ...(inAddress ? { inAddress: true as const } : {}), ...(acrossVisits ? { acrossVisits: true as const } : {}), span: spanFromTokens(tokens) });
 }
 
 export function describeLiteral(literal: StateLiteral): string {
@@ -351,6 +427,21 @@ export function matchStartsHidden(tokens: readonly Token[]): Body {
 // the text shows count of cart1
 export function matchTextBinding(tokens: readonly Token[]): Body {
   if (!isKeyword(tokens[0], "the") || !isKeyword(tokens[1], "text") || !isAnyWord(tokens[2], "shows")) return null;
+  // D-56: the text shows "{count} items in your cart"
+  const quoted = tokens[3];
+  if (tokens.length === 4 && isString(quoted)) {
+    const template: (string | StateReference)[] = [];
+    let at = 0;
+    for (const match of quoted.value.matchAll(/\{([a-z][A-Za-z0-9]*)(?: of ([a-z][A-Za-z0-9]*))?\}/g)) {
+      if (match.index! > at) template.push(quoted.value.slice(at, match.index));
+      template.push({ name: match[1]!, owner: match[2] ?? null, span: quoted.span });
+      at = match.index! + match[0].length;
+    }
+    if (at < quoted.value.length) template.push(quoted.value.slice(at));
+    const first = template.find((part): part is StateReference => typeof part !== "string");
+    if (first === undefined) return fail("the text shows words with a value in braces", tokens, 'for example: the text shows "{count} items in your cart"');
+    return ok({ type: "text-binding", state: first, template, span: spanFromTokens(tokens) });
+  }
   const state = readStateReference(tokens.slice(3));
   if (state === null) return fail("the text shows <state> [of <element>]", tokens, "for example: the text shows count of cart1");
   return ok({ type: "text-binding", state, span: spanFromTokens(tokens) });
@@ -372,4 +463,16 @@ export function matchVisibilityBinding(tokens: readonly Token[]): Body {
     return fail("write: it is hidden unless <state> [of <element>] is <value>", tokens, "for example: it is hidden unless isOpen of menu1 is true");
   }
   return ok({ type: "visibility-binding", state, value, span: spanFromTokens(tokens) });
+}
+
+// D-56: its words go into query (a text field, text area or dropdown)
+export function matchFieldBinding(tokens: readonly Token[]): Body {
+  const words = tokens.slice(0, 5).map((token) => token.text.toLowerCase()).join(" ");
+  if (words !== "its words go into" && words !== "what it says goes into") {
+    if (tokens.slice(0, 4).map((token) => token.text.toLowerCase()).join(" ") !== "its words go into") return null;
+  }
+  const start = tokens[0]!.text.toLowerCase() === "its" ? 4 : 5;
+  const state = readStateReference(tokens.slice(start));
+  if (state === null) return fail("write: its words go into <text state>", tokens, "for example: its words go into query, after it remembers query, a text that starts as \"\"");
+  return ok({ type: "field-binding", state, span: spanFromTokens(tokens) });
 }

@@ -63,21 +63,34 @@ window.__kdm = {
       if (panel) element = panel;
     }
     for (let node = element; node && node.getAttribute; node = node.parentElement) {
-      const id = node.getAttribute("data-kdm-id");
-      if (id && window.__kdmHandles[id]) return window.__kdmHandles[id];
+      const own = window.__kdm.own(node);
+      if (own) return own;
     }
     return null;
   },
+  /** The node's own handle: its name, or for a row of a list, the name it was copied from and the row (D-56). */
+  own(node) {
+    const id = node.getAttribute("data-kdm-id");
+    if (id) return window.__kdmHandles[id] || null;
+    const of = node.getAttribute("data-kdm-of");
+    if (!of || !window.__kdmHandles[of]) return null;
+    const row = node.closest("[data-kdm-row]");
+    return row ? window.__kdmHandles[of] + "[" + row.getAttribute("data-kdm-row") + "]" : null;
+  },
   node(handle) {
-    const id = Object.keys(window.__kdmHandles).find((key) => window.__kdmHandles[key] === handle);
-    return id ? document.querySelector('[data-kdm-id="' + id + '"]') : null;
+    const row = /^(.+)\[(\d+)\]$/.exec(handle);
+    const base = row ? row[1] : handle;
+    const id = Object.keys(window.__kdmHandles).find((key) => window.__kdmHandles[key] === base);
+    if (!id) return null;
+    if (!row) return document.querySelector('[data-kdm-id="' + id + '"]');
+    return [...document.querySelectorAll('[data-kdm-of="' + id + '"]')].find((node) => window.__kdm.own(node) === handle) || null;
   },
   /** Handles of the things whose own words are exactly these (D-54), shown ones first. */
   find(words) {
     const want = words.replace(/\s+/g, " ").trim().toLowerCase();
     const found = [];
-    for (const node of document.querySelectorAll("[data-kdm-id]")) {
-      const handle = window.__kdmHandles[node.getAttribute("data-kdm-id")];
+    for (const node of document.querySelectorAll("[data-kdm-id], [data-kdm-of]")) {
+      const handle = window.__kdm.own(node);
       if (!handle || found.some((item) => item.handle === handle)) continue;
       // A field is found by its label; a box with named parts inside only by its own aria-label.
       const label = node.querySelector(":scope > label");
@@ -99,7 +112,7 @@ window.__kdm = {
     return box.width > 0 && box.height > 0;
   },
   observe() {
-    const all = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]);
+    const all = [...document.querySelectorAll("[data-kdm-id], [data-kdm-of]")].filter((node) => window.__kdm.own(node));
     const values = {};
     const expanded = {};
     const texts = {};
@@ -108,7 +121,7 @@ window.__kdm = {
     // What a tab panel holds comes and goes with it: "x is selected" says it.
     const tabbed = [...document.querySelectorAll('[role="tabpanel"] [data-kdm-id]')].map((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]).filter(Boolean);
     for (const node of all) {
-      const handle = window.__kdmHandles[node.getAttribute("data-kdm-id")];
+      const handle = window.__kdm.own(node);
       const control = node.matches("input, select, textarea") ? node : node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input");
       if (control) values[handle] = control.type === "checkbox" || control.type === "radio" ? String(control.checked) : control.value;
       if (node.hasAttribute("aria-expanded")) expanded[handle] = node.getAttribute("aria-expanded");
@@ -129,7 +142,7 @@ window.__kdm = {
       path: location.pathname + location.hash,
       focus: active,
       dialogs: [...document.querySelectorAll("dialog[open]")].map((dialog) => window.__kdm.handle(dialog)).filter(Boolean),
-      visible: all.filter((node) => window.__kdm.shown(node)).map((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]),
+      visible: all.filter((node) => window.__kdm.shown(node)).map((node) => window.__kdm.own(node)),
       values,
       expanded,
       texts,
@@ -335,6 +348,8 @@ export class DriveSession {
       const targets = new Set(["click", "hover", "type", "look", "expect"]);
       if (first !== undefined && first.quoted && targets.has(command ?? "") && this.#current !== null) {
         const handles = await this.#page!.evaluate<string[]>(`window.__kdm.find(${JSON.stringify(first.text)})`);
+        // Gone counts as hidden: `expect "Buy milk" hidden` after the row is removed.
+        if (handles.length === 0 && command === "expect" && rest[1] === "hidden") return ["ok"];
         if (handles.length === 0) return [`nothing on ${this.#current.route} says ${JSON.stringify(first.text)}; run outline to see the names`];
         if (handles.length > 1) return [`several things say ${JSON.stringify(first.text)}: ${list(handles)}; use one of those names`];
         rest[0] = handles[0]!;
@@ -405,6 +420,8 @@ export class DriveSession {
 
   #element(handle: string | undefined): IrElement | null {
     if (this.#current === null || handle === undefined) return null;
+    // A row of a list (`button2[1]`) is the element it was copied from.
+    handle = handle.replace(/\[\d+\]$/, "");
     const handles = pageHandles(this.#current);
     const found = (list: readonly IrElement[]): IrElement | null => {
       for (const element of list) {
@@ -599,7 +616,10 @@ export class DriveSession {
     this.#current.elements.forEach((element) => visit(element, null));
     const set = new Set(handles);
     return handles.filter((handle) => {
-      for (let up = parents.get(handle) ?? null; up !== null; up = parents.get(up) ?? null) if (set.has(up)) return false;
+      // A row's parts (`text2[1]` in `group2[1]`) go with the row.
+      const row = /\[\d+\]$/.exec(handle)?.[0] ?? "";
+      const base = handle.slice(0, handle.length - row.length);
+      for (let up = parents.get(base) ?? null; up !== null; up = parents.get(up) ?? null) if (set.has(`${up}${row}`) || set.has(up)) return false;
       return true;
     });
   }
