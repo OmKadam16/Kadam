@@ -25,6 +25,7 @@ import type { Diagnostic } from "../core/diagnostics/diagnostic.js";
 import { AGENT_TOPICS, agentReference, agentTopic } from "../cli/agent-reference.js";
 import { findChrome } from "../drive/chrome.js";
 import { DriveSession } from "../drive/session.js";
+import { FAILED, readChecks, runChecks } from "../drive/checks.js";
 import { KADAM_VERSION } from "../version.js";
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -56,6 +57,11 @@ const TOOLS = [
     name: "kadam_drive",
     description: "Use the built site in a hidden browser by handle. Steps, one per line or ;-separated: open /route, click x, hover x, type x \"words\", press Escape|Enter|Tab, width 390, back, check, outline. Says what changed, whether it matches the source, and problems. Rebuilds when files change.",
     inputSchema: { type: "object", properties: { path, steps: { type: "string" } }, required: ["steps"] },
+  },
+  {
+    name: "kadam_test",
+    description: "Run the saved checks (checks/*.check: drive steps and expect lines). One line when all pass; else each failure.",
+    inputSchema: { type: "object", properties: { path } },
   },
   {
     name: "kadam_look",
@@ -139,6 +145,13 @@ export class KadamMcpServer {
         if (pages.length === 0) return text(`no page ${JSON.stringify(page)}; pages: ${result.pages.map((candidate) => candidate.route).join(", ")}`, true);
         return text(outlinePages(pages).trimEnd());
       }
+      case "kadam_test": {
+        const target = this.#target(args.path);
+        const prepared = await this.#prepare(target);
+        if (typeof prepared === "string") return text(prepared, true);
+        const run = await runChecks(prepared.session, readChecks(target), prepared.home);
+        return text(run.lines.join("\n"), run.failed);
+      }
       case "kadam_drive":
       case "kadam_look": {
         const target = this.#target(args.path);
@@ -159,7 +172,7 @@ export class KadamMcpServer {
           lines.push(`> ${step}`);
           for (const line of await session.run(step)) {
             lines.push(`  ${line}`);
-            if (/^(problem:|cannot |failed:|nothing on |no page |I don't know )/.test(line)) failed = true;
+            if (FAILED.test(line)) failed = true;
           }
         }
         return text(lines.join("\n"), failed);

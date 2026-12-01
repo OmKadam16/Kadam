@@ -6,6 +6,9 @@
 //   check                     problems on this page at this width, as text
 //   outline                   this page's outline again
 //   look hero                 a picture of one element, saved to a file
+//   expect cart says "2"      ok, or what it is instead (D-54); also shown, hidden, is "x",
+//                             open, closed, focus on x, at /route, no problems
+//   click "Checkout"          a thing by its words, when only one thing says them
 //
 // It never opens another site: a link away from the site is reported, not followed.
 
@@ -42,6 +45,8 @@ interface Observation {
   readonly visible: readonly string[];
   readonly values: Readonly<Record<string, string>>;
   readonly expanded: Readonly<Record<string, string>>;
+  /** The words of things with no handled parts inside, e.g. a counter. */
+  readonly texts: Readonly<Record<string, string>>;
 }
 
 /** Runs in the page: names come from `window.__kdmHandles` (node id to handle). */
@@ -58,6 +63,22 @@ window.__kdm = {
     const id = Object.keys(window.__kdmHandles).find((key) => window.__kdmHandles[key] === handle);
     return id ? document.querySelector('[data-kdm-id="' + id + '"]') : null;
   },
+  /** Handles of the things whose own words are exactly these (D-54), shown ones first. */
+  find(words) {
+    const want = words.replace(/\s+/g, " ").trim().toLowerCase();
+    const found = [];
+    for (const node of document.querySelectorAll("[data-kdm-id]")) {
+      const handle = window.__kdmHandles[node.getAttribute("data-kdm-id")];
+      if (!handle || found.some((item) => item.handle === handle)) continue;
+      // A field is found by its label; a box with named parts inside only by its own aria-label.
+      const label = node.querySelector(":scope > label");
+      const own = label && node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input") ? label.textContent
+        : node.querySelector("[data-kdm-id]") ? node.getAttribute("aria-label") || "" : node.textContent;
+      if (own.replace(/\s+/g, " ").trim().toLowerCase() === want) found.push({ handle, shown: window.__kdm.shown(node) });
+    }
+    const shown = found.filter((item) => item.shown);
+    return (shown.length > 0 ? shown : found).map((item) => item.handle);
+  },
   shown(element) {
     if (!element.checkVisibility({ checkVisibilityCSS: true })) return false;
     // A lazy picture has no size until it loads; it is shown when CSS shows it.
@@ -69,12 +90,14 @@ window.__kdm = {
     const all = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]);
     const values = {};
     const expanded = {};
+    const texts = {};
     for (const node of all) {
       const handle = window.__kdmHandles[node.getAttribute("data-kdm-id")];
       const control = node.matches("input, select, textarea") ? node : node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input");
       if (control) values[handle] = control.type === "checkbox" || control.type === "radio" ? String(control.checked) : control.value;
       if (node.hasAttribute("aria-expanded")) expanded[handle] = node.getAttribute("aria-expanded");
       if (node.tagName === "DETAILS") expanded[handle] = String(node.open);
+      if (!control && !node.querySelector("[data-kdm-id]")) texts[handle] = node.textContent.replace(/\s+/g, " ").trim().slice(0, 80);
     }
     const active = document.activeElement && document.activeElement !== document.body ? window.__kdm.handle(document.activeElement) : null;
     const invalid = [];
@@ -93,6 +116,7 @@ window.__kdm = {
       visible: all.filter((node) => window.__kdm.shown(node)).map((node) => window.__kdmHandles[node.getAttribute("data-kdm-id")]),
       values,
       expanded,
+      texts,
     };
   },
   problems() {
@@ -104,7 +128,10 @@ window.__kdm = {
       const deepest = wide.filter((handle, index) => wide.indexOf(handle) === index).slice(-3);
       out.push("the page scrolls sideways at " + width + "px (" + document.documentElement.scrollWidth + "px wide); wider than the screen: " + deepest.join(", "));
     }
-    const controls = [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex='0']")].filter((node) => window.__kdm.shown(node) && !node.closest(".kdm-tooltip"));
+    // While a dialog is open, the page behind it cannot be used: only the dialog counts.
+    const modal = document.querySelector("dialog[open]");
+    const inScope = (node) => !modal || modal.contains(node);
+    const controls = [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex='0']")].filter((node) => window.__kdm.shown(node) && !node.closest(".kdm-tooltip") && inScope(node));
     for (const node of controls) {
       const box = node.getBoundingClientRect();
       const name = window.__kdm.handle(node) || node.tagName.toLowerCase();
@@ -138,7 +165,7 @@ window.__kdm = {
     }
     // Text cut off: words that run past a box that hides what does not fit (not one that scrolls),
     // unless an ellipsis or a line limit says it is on purpose.
-    const texts = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdm.shown(node) && !node.closest(".kdm-tooltip")
+    const texts = [...document.querySelectorAll("[data-kdm-id]")].filter((node) => window.__kdm.shown(node) && !node.closest(".kdm-tooltip") && inScope(node)
       && [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim() !== ""));
     for (const node of texts) {
       const style = getComputedStyle(node);
@@ -273,20 +300,32 @@ export class DriveSession {
   async run(line: string): Promise<string[]> {
     const words = splitCommand(line);
     const [command, ...rest] = words;
+    // D-54: a target in quotes is the one thing whose words those are.
+    {
+      const first = splitQuoted(line)[1];
+      const targets = new Set(["click", "hover", "type", "look", "expect"]);
+      if (first !== undefined && first.quoted && targets.has(command ?? "") && this.#current !== null) {
+        const handles = await this.#page!.evaluate<string[]>(`window.__kdm.find(${JSON.stringify(first.text)})`);
+        if (handles.length === 0) return [`nothing on ${this.#current.route} says ${JSON.stringify(first.text)}; run outline to see the names`];
+        if (handles.length > 1) return [`several things say ${JSON.stringify(first.text)}: ${list(handles)}; use one of those names`];
+        rest[0] = handles[0]!;
+      }
+    }
     if (command !== "open" && command !== "width" && this.#current === null) return [`no page is open; open one of ${this.#pages.map((page) => page.route).join(", ")}`];
     try {
       switch (command) {
         case "open": return await this.#open(rest[0] ?? "/");
         case "click": return await this.#click(rest[0]);
         case "hover": return await this.#hover(rest[0]);
-        case "type": return await this.#type(rest[0], rest[1]);
+        case "type": return await this.#type(rest[0], rest.length > 2 ? rest.slice(1).join(" ") : rest[1]);
         case "press": return await this.#press(rest[0]);
         case "width": return await this.#widthCommand(rest[0]);
         case "back": return await this.#back();
         case "check": return await this.#check();
         case "outline": return this.#current === null ? ["no page is open; open / first"] : outlinePage(this.#current).split("\n");
         case "look": return await this.#look(rest[0]);
-        default: return [`I don't know the command ${JSON.stringify(command ?? "")}; use open, click, hover, type, press, width, back, check, outline or look`];
+        case "expect": return await this.#expect(rest);
+        default: return [`I don't know the command ${JSON.stringify(command ?? "")}; use open, click, hover, type, press, width, back, check, outline, look or expect`];
       }
     } catch (error) {
       return [`failed: ${error instanceof Error ? error.message : String(error)}`];
@@ -369,6 +408,52 @@ export class DriveSession {
       if (top && top !== node && !node.contains(top) && !top.contains(node)) return "it is covered by " + (window.__kdm.handle(top) || top.tagName.toLowerCase());
       return { x, y };
     })()`);
+  }
+
+  /** D-54: `expect …` answers `ok`, or what it found instead. */
+  async #expect(rest: readonly string[]): Promise<string[]> {
+    const usage = 'expect needs a thing and what should be true: says "...", shown, hidden, is "...", is checked, open, closed; or: expect focus on x, expect at /route, expect no problems';
+    const now = await this.#observe();
+    const answer = (ok: boolean, wanted: string, saw: string): string[] => [ok ? "ok" : `problem: expected ${wanted}, but ${saw}`];
+    const [first, second, third] = rest;
+    if (first === "no" && second === "problems") {
+      const problems = await this.#page!.evaluate<string[]>("window.__kdm.problems()");
+      return problems.length === 0 ? ["ok"] : problems.map((problem) => `problem: ${problem}`);
+    }
+    if (first === "at" && second !== undefined) {
+      const ok = now.path === second || `${now.path}/` === second || now.path === `${second}/`;
+      return answer(ok, `to be at ${second}`, `this is ${now.path}`);
+    }
+    if (first === "focus" && second === "on" && third !== undefined) {
+      if (this.#element(third) === null) return this.#unknown(third);
+      return answer(now.focus === third, `focus on ${third}`, now.focus === null ? "nothing has focus" : `focus is on ${now.focus}`);
+    }
+    if (first === undefined || second === undefined) return [usage];
+    if (this.#element(first) === null) return this.#unknown(first);
+    const shown = now.visible.includes(first);
+    switch (second) {
+      case "shown": return answer(shown, `${first} to be shown`, "it is hidden");
+      case "hidden": return answer(!shown, `${first} to be hidden`, "it is shown");
+      case "says": {
+        if (third === undefined) return [usage];
+        const said = now.texts[first] ?? (await this.#page!.evaluate<string>(`(() => { const node = window.__kdm.node(${JSON.stringify(first)}); return node ? node.textContent.replace(/\\s+/g, " ").trim() : ""; })()`));
+        return answer(said === third.replace(/\s+/g, " ").trim(), `${first} to say ${JSON.stringify(third)}`, `it says ${JSON.stringify(said)}`);
+      }
+      case "is": {
+        if (third === undefined) return [usage];
+        const value = now.values[first];
+        if (value === undefined) return [`${first} has no value; use says for words`];
+        if (third === "checked" || third === "unchecked") return answer(value === String(third === "checked"), `${first} to be ${third}`, `it is ${value === "true" ? "checked" : "unchecked"}`);
+        return answer(value === third, `${first} to be ${JSON.stringify(third)}`, `it is ${JSON.stringify(value)}`);
+      }
+      case "open":
+      case "closed": {
+        const state = now.dialogs.includes(first) ? "true" : now.expanded[first] ?? (this.#element(first)?.kind === "dialog" ? "false" : undefined);
+        if (state === undefined) return [`${first} does not open or close; use shown or hidden`];
+        return answer(state === String(second === "open"), `${first} to be ${second}`, `it is ${state === "true" ? "open" : "closed"}`);
+      }
+      default: return [usage];
+    }
   }
 
   async #observe(): Promise<Observation> {
@@ -521,6 +606,10 @@ export class DriveSession {
       if (hidden.length > 0) lines.push(`hidden: ${list(this.#outermost(hidden))}`);
       for (const [handle, value] of Object.entries(after.expanded)) if (before.expanded[handle] !== value) lines.push(`${handle} is ${value === "true" ? "open" : "closed"}`);
       for (const [handle, value] of Object.entries(after.values)) if (before.values[handle] !== value) lines.push(`${handle} is now ${JSON.stringify(value)}`);
+      // Words that changed in place: a counter, a total, a status line.
+      for (const [handle, value] of Object.entries(after.texts)) {
+        if (before.texts[handle] !== undefined && before.texts[handle] !== value && after.visible.includes(handle)) lines.push(`${handle} now says ${JSON.stringify(value)}`);
+      }
     }
     if (after.focus !== before.focus && after.focus !== null) lines.push(`focus on ${after.focus}`);
     // A form the browser would not send: say which fields and why.
@@ -546,6 +635,16 @@ function list(handles: readonly string[]): string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Like splitCommand, and says which words were in quotes. */
+export function splitQuoted(line: string): { text: string; quoted: boolean }[] {
+  const out: { text: string; quoted: boolean }[] = [];
+  const pattern = /"((?:[^"\\]|\\.)*)"|(\S+)/g;
+  for (let match = pattern.exec(line); match !== null; match = pattern.exec(line)) {
+    out.push(match[1] !== undefined ? { text: match[1].replace(/\\(.)/g, "$1"), quoted: true } : { text: match[2]!, quoted: false });
+  }
+  return out;
 }
 
 /** `type email "me@x.com"` into ["type", "email", "me@x.com"]. */

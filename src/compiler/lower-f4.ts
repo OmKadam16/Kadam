@@ -268,7 +268,11 @@ export function lowerRuntime(
           }
         }
       }
-      if (targets.length > 0) {
+      // A button that shows one thing and hides another chooses between them (a filter): it is not a
+      // disclosure, so it has no open or closed state to announce.
+      const modes = new Set(statement.effects.flatMap((effect) => (effect.type === "visibility" ? [effect.mode] : [])));
+      const chooses = modes.has("show") && modes.has("hide");
+      if (targets.length > 0 && !chooses) {
         for (const target of targets) ids.add(target);
         controllers.push({ nodeId: nodeIdOf(element), targets: targets.map(nodeIdOf), key });
       }

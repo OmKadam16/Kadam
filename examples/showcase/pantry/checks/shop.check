@@ -1,0 +1,21 @@
+# The filters choose a panel; the note toggles; checkout opens and closes.
+click "Fruit"
+expect fruit1 shown
+expect veg1 hidden
+click "Vegetables"
+expect veg1 shown
+expect fruit1 hidden
+click "All"
+expect fruit1 shown
+click "How delivery works"
+expect delivery1 shown
+click "Checkout"
+expect checkoutDialog1 open
+expect focus on field1
+type "Address" "12 Elm St"
+expect field1 is "12 Elm St"
+press Escape
+expect checkoutDialog1 closed
+expect no problems
+width 390
+expect no problems

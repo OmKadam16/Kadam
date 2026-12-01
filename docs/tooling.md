@@ -138,6 +138,12 @@ runs commands by handle, answering in short text instead of screenshots:
 | `check` | problems as text: sideways scrolling, crowded or covered controls, controls off the screen, pictures that did not load or are stretched, text cut off by a box, text drawn over other text |
 | `outline` | the outline of the page that is open |
 | `look x` | saves a small picture of one element, for when a picture is really needed |
+| `expect x says "..."` | `ok`, or what it found instead (D-54); also `expect x shown`, `hidden`, `is "value"`, `is checked`, `open`, `closed`, `expect focus on x`, `expect at /route`, `expect no problems` |
+
+A target in quotes is the one thing whose words those are: `click "Checkout"`,
+`type "Address" "12 Elm St"` (a field by its label). When several things say
+the same words, drive names them and picks none. While a dialog is open, `check`
+looks only at the dialog: the page behind it cannot be used then.
 
 Commands come from `--do` (separated by `;`), from `--script file`, or one per
 line on standard input. It runs with reduced motion so every step settles at
@@ -149,11 +155,33 @@ stopped)`), and the page stays where it was. Pressing a form's submit button,
 or Enter in one of its fields, says which fields stop it and why:
 `not sent: email (Enter an email address like you@example.com)`.
 
+### `kadam test`: saved checks (D-54)
+
+Drive steps saved in `checks/<name>.check`, one per line (`#` starts a
+comment), are re-run with `kadam test [project] [--width 390]`. Each file
+starts on the home page unless its first step opens another, and stops at its
+first failing step. When everything passes the whole answer is one line, so
+checking after an edit costs about 12 tokens instead of re-driving the page:
+
+```text
+kadam test: 2 checks, 16 expectations, all passed
+```
+
+```text
+checks/shop.check:4: expect veg1 hidden
+  problem: expected veg1 to be hidden, but it is shown
+kadam test: 1 of 2 checks failed
+```
+
+Write targets by their words (`click "Checkout"`) or by `called` names: those
+stay the same when an edit renumbers `button5`. `examples/showcase/pantry/checks`
+has two examples.
+
 ### `kadam mcp`: the tools inside the agent
 
 `kadam mcp [project]` serves the same tools over MCP (stdio), so an agent calls
-them directly instead of running commands. The six tool definitions together
-are under 2,000 characters (a client sends them with every request).
+them directly instead of running commands. The seven tool definitions together
+are under 2,600 characters (a client sends them with every request).
 
 | Tool | What it does |
 | --- | --- |
@@ -162,6 +190,7 @@ are under 2,000 characters (a client sends them with every request).
 | `kadam_fix` | applies fix 1 of every fixable problem and says what changed |
 | `kadam_outline` | handles, kinds, words and actions of each page |
 | `kadam_drive` | drive steps (`click x; type y "..."; check`); one browser for the whole session, rebuilt only when files change |
+| `kadam_test` | the saved checks in `checks/*.check`, in the same browser; one line when they pass |
 | `kadam_look` | a small picture of one element, returned as an image |
 
 Add it to Claude Code from the project folder:

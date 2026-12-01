@@ -1,0 +1,46 @@
+kadam 0.4
+
+The page is called "Pantry".
+The page font is DM Sans.
+
+Nav bar:
+    It remembers count, a number that starts as 0.
+    Text says "Pantry". The text is bold.
+    Text says "0". The text shows count of nav1. It is on the right.
+    A small black pill button says "Checkout". When clicked, open dialog "checkoutDialog".
+
+Shop section:
+    It has 48px padding.
+    A big heading says "Fresh this week".
+    Side by side with 8px gap:
+        A small pill button says "All". When clicked, it shows the fruit list and shows the veg list.
+        A small pill button says "Fruit". When clicked, it shows the fruit list and hides the veg list.
+        A small pill button says "Vegetables". When clicked, it shows the veg list and hides the fruit list.
+    Fruit panel:
+        In 3 columns with 16px gap:
+            A card:
+                A heading says "Apples".
+                Gray text says "$3 a bag".
+                A button says "Add". When clicked, add 1 to count of nav1.
+            A card:
+                A heading says "Pears".
+                Gray text says "$4 a bag".
+                A button says "Add". When clicked, add 1 to count of nav1.
+    Veg panel:
+        In 3 columns with 16px gap:
+            A card:
+                A heading says "Carrots".
+                Gray text says "$2 a bunch".
+                A button says "Add". When clicked, add 1 to count of nav1.
+
+    A button says "How delivery works". When clicked, it shows and hides the delivery note.
+    Delivery note:
+        It starts hidden.
+        Text says "We deliver on Tuesdays and Fridays, before noon."
+
+Checkout dialog, a dialog:
+    A heading says "Checkout".
+    An input labelled "Address". It is required.
+    Side by side with 12px gap:
+        A black button says "Place order". When clicked, close the dialog.
+        A button says "Cancel". When clicked, close the dialog.

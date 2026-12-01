@@ -1,0 +1,7 @@
+# Adding to the cart counts up in the nav bar.
+expect "0" shown
+click button5
+expect text2 says "1"
+click button6
+expect text2 says "2"
+expect no problems

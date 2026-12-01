@@ -2210,7 +2210,66 @@ said nothing, and a valid form went to another site. Drive now reports why a
 form is not sent, stops every request to another site, and also finds
 stretched pictures, cut-off text and overlapping text.
 
+**First-try test 3, 2026-11-30.** An interactive shop page with a cart
+counter, filter buttons, a toggled note and a checkout dialog
+(`examples/showcase/pantry`), written from the core reference plus the
+behaviour topic, failed on four lines. Each is now in the language or an error
+with a fix: `It is on the right.`; a placeholder text with `The text shows
+count of ...` (the remembered value replaces it); a header named `Fruit list:`
+holding cards (an error whose fix calls it a panel, with names and references
+unchanged); and a link that shows and hides (an error whose fix makes it a
+button). One click can show one thing and hide another by header words (`It
+shows the fruit panel and hides the veg panel.`), and a quoted name may be the
+header's words run together (`"checkoutDialog"`). A button that shows one thing
+and hides another is a choice, not a disclosure, so it no longer gets
+`aria-expanded` (no existing example changed). Driving it found that drive did
+not report words that change in place (a counter) and kept only the first word
+typed; it now says `text2 now says "2"` and types every word.
+
 **MCP server 2026-11-30.** `kadam mcp` serves reference, check, fix, outline,
 drive and look over stdio, written with Node's own modules. One browser stays
 open for the session and the site is rebuilt only when its files change; the
 tool definitions are under 2,000 characters.
+
+### D-54 — Saved checks: `expect` lines and `kadam test`
+
+**Status:** accepted 2026-11-30 (the user chose "Saved checks first" after the
+readiness review).
+
+**Problem.** D-53 made one look at a page cheap (about 150 tokens with
+`kadam drive`), but an agent still re-drives the page and reads the whole
+report after every edit. Most of those reports say the same thing as last
+time. The cheapest answer to "did my edit break anything?" is one line.
+
+**Decision.**
+
+1. **`expect` steps in drive.** A step that states what should be true now
+   and answers `ok` or `problem: expected …, but …`:
+   - `expect cartCount says "2"` (the words of a thing, exactly)
+   - `expect fruitPanel shown` / `expect vegPanel hidden`
+   - `expect email is "ada@example.com"` / `expect terms is checked`
+   - `expect menuButton open` / `closed` (a disclosure, a details or a dialog)
+   - `expect focus on email` / `expect at /pricing/`
+   - `expect no problems` (what `check` finds, at this width)
+2. **Things by their words.** A target in quotes is the one thing on the page
+   whose words are exactly those: `click "Checkout"`. If several things say
+   it, the answer names them; nothing is picked. Saved checks written with
+   words or `called` names survive edits that renumber `button5`.
+3. **Saved checks.** `checks/*.check` in a project, one drive step per line,
+   `#` for comments. Each file starts on the home page unless its first step
+   opens another. `kadam test [project]` builds the site in memory, runs every
+   file in one hidden browser, stops a file at its first failing step, and
+   prints one line when everything passes:
+   `kadam test: 2 checks, 9 expectations, all passed`. A failure prints the
+   file, the line, the step and what drive saw, and the exit code is 1.
+4. **MCP.** A `kadam_test` tool runs the saved checks in the session's open
+   browser, so a re-check after an edit costs one short line.
+
+**Not in scope.** Recording checks from a drive session, screenshots in
+checks, and timing (checks run with reduced motion, as drive does).
+
+**Implemented 2026-11-30.** `src/drive/checks.ts` (shared by `kadam test`
+and the MCP tool), `expect` and quoted targets in `src/drive/session.ts`.
+On `examples/showcase/pantry`, re-checking the shop steps by re-driving prints
+about 750 characters; `kadam test` prints 50 for both files. While a dialog is
+open, `check` now looks only at the dialog.

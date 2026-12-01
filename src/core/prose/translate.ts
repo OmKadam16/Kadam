@@ -468,11 +468,39 @@ class Translator {
     const find = (words: string): Element | undefined => {
       const plain = words.trim().toLowerCase();
       return named.get(plain) ?? named.get(plain.replace(/\s+/g, "")) ?? named.get(camel(plain.split(/\s+/)).toLowerCase())
-        ?? named.get(plain.replace(/ (dialog|menu|panel|section|box|popup|modal)$/, "")) ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`);
+        ?? named.get(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group)$/, "")) ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`)
+        // `the fruit list` after the header was renamed `Fruit panel:` (fruit1): the kind word is not part of the name.
+        ?? named.get(`${camel(plain.replace(/ (dialog|menu|panel|section|box|popup|modal|list|group)$/, "").split(/\s+/)).toLowerCase()}1`);
     };
+    // `open dialog "checkoutDialog"` for the header `Checkout dialog:` (checkout1): a quoted name may be
+    // the header's words run together, as in the block examples. A name that is neither stays as written,
+    // and the checker reports it.
+    const elementNames = new Set<string>();
+    const collect = (element: Element): void => {
+      if (element.name !== "") elementNames.add(element.name);
+      element.children.forEach(collect);
+    };
+    collect(root);
+    const quotedNames = (line: string | null): string | null =>
+      line === null ? null : line.replace(/\b(flip|show|hide|open dialog|close dialog|focus) "([A-Za-z][A-Za-z0-9]*)"/g, (whole, verb: string, name: string) => {
+        if (elementNames.has(name)) return whole;
+        const target = find(name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
+        return target === undefined ? whole : `${verb} ${JSON.stringify(target.name)}`;
+      });
     const resolve = (line: string, span: Span): string | null => {
       if (!line.startsWith(REF)) return line;
-      const [, verb, words] = line.split(REF) as [string, string, string];
+      const parts = line.split(REF).slice(1);
+      if (parts.length > 2) {
+        // It shows the fruit list and hides the veg list: one click, several things.
+        const actions: string[] = [];
+        for (let at = 0; at + 1 < parts.length; at += 2) {
+          const one = resolve(`${REF}${parts[at]}${REF}${parts[at + 1]}`, span);
+          if (one === null) return null;
+          actions.push(one.replace(/^when clicked, /, ""));
+        }
+        return `when clicked, ${actions.join(" and ")}`;
+      }
+      const [verb, words] = parts as [string, string];
       const target = find(words);
       if (target === undefined) {
         // Only what the author named: headers and `called` names.
@@ -522,6 +550,21 @@ class Translator {
       named.set(toggle.name.toLowerCase(), toggle);
     };
     root.children.forEach(fold);
+    const shape = (element: Element): void => {
+      element.children.forEach(shape);
+      // `Text says "0". The text shows count of cart.`: the remembered value replaces the placeholder.
+      if (element.statements.some((statement) => statement.line.startsWith("the text shows "))) {
+        for (let at = element.statements.length - 1; at >= 0; at -= 1) if (element.statements[at]!.line.startsWith("the text says ")) element.statements.splice(at, 1);
+      }
+      if ((element.kind === "list" || element.kind === "numbered list") && element.children.some((child) => child.kind !== "list item")) {
+        const header = this.#source.text.slice(element.span.start.offset, element.span.end.offset);
+        const fixed = header.replace(/\b(numbered )?list\b/i, (word) => (word[0] === "L" || word[0] === "N" ? "Panel" : "panel"));
+        this.#error("KDM3010", `${capitalize(element.alias ?? element.name)} is a list, and a list holds items (An item says "...")`, element.span,
+          "for a group of other things, call it a panel; names and references stay the same",
+          fixed === header ? [] : [{ label: fixed, span: element.span, text: fixed }]);
+      }
+    };
+    root.children.forEach(shape);
     for (const later of this.#later) {
       const target = find(later.target);
       if (target === undefined) this.#error("KDM3012", `nothing on this page is called "${later.target}"`, later.span, "name it first, for example with a header such as Menu:");
@@ -547,7 +590,7 @@ class Translator {
       const kind = element.kind === "section" && !hasHeading(element) ? "container" : element.kind;
       emit(`${pad}    ${element.component === undefined ? article(kind) : `a ${element.component}`}`, element.span);
       for (const written of element.statements) {
-        const resolved = resolve(written.line, written.span);
+        const resolved = quotedNames(resolve(written.line, written.span));
         if (resolved === null) continue;
         const statement = { line: resolved, span: written.span };
         // In a row, full width means taking the space that is left.
@@ -1094,8 +1137,29 @@ class Translator {
       target.foldsOnPhones = span;
       return;
     }
+    // When clicked, it shows the fruit list and hides the veg list.
+    const VERBS = "opens and closes|shows and hides|toggles|opens|shows|reveals|displays|hides|closes|focuses";
+    const compound = new RegExp(`^(?:when clicked, )?(?:it|clicking it) (${VERBS}) (?:the )?([a-z][a-z0-9 ]*?)((?:,? and (?:${VERBS}) (?:the )?[a-z][a-z0-9 ]*?)+)$`).exec(lowerFirstWords(text, list).replace(/ ,/g, ","));
+    if (compound !== null && target.kind !== "link") {
+      const pairs: string[] = [compound[1]!, compound[2]!];
+      for (const piece of compound[3]!.split(/,? and /).slice(1)) {
+        const one = new RegExp(`^(${VERBS}) (?:the )?(.+)$`).exec(piece);
+        if (one !== null) pairs.push(one[1]!, one[2]!);
+      }
+      target.statements.push({ line: pairs.map((piece) => `${REF}${piece}`).join(""), span });
+      return;
+    }
     // When clicked, it opens the menu. / It toggles the sign up dialog. / It closes the dialog.
     const reference = /^(?:when clicked, )?(?:it|clicking it) (opens and closes|shows and hides|toggles|opens|shows|reveals|displays|hides|closes|focuses|goes to|moves focus to) (?:the )?([a-z][a-z0-9 ]*)$/.exec(lowerFirstWords(text, list).replace(/ ,/g, ","));
+    if ((reference !== null && reference[1] !== "goes to") || compound !== null || /^when clicked, (?:flip|show|hide|open dialog|add|subtract|set|close)\b/.test(lower)) {
+      if (target.kind === "link") {
+        const sentence = this.#source.text.slice(target.span.start.offset, target.span.end.offset);
+        const fixed = sentence.replace(/\blink\b/i, (word) => (word[0] === "L" ? "Button" : "button"));
+        this.#error("KDM3003", "a link goes somewhere; a thing that shows, hides or counts when clicked is a button", span,
+          "make it a button: a button can show, hide and count", fixed === sentence ? [] : [{ label: fixed, span: target.span, text: fixed }]);
+        return;
+      }
+    }
     // A sentence the language already has (`it opens larger when clicked`) is never a reference.
     if (reference !== null && !(reference[1] === "goes to" && / page$/.test(reference[2]!)) && !accepts(lowerFirst(text))) {
       if (reference[2] === "dialog" && (reference[1] === "closes" || reference[1] === "hides")) {
@@ -1961,6 +2025,8 @@ export function rephrase(sentence: string): string[] | null {
   if ((m = /^(?:the text|its text|it) is (gray|grey)$/.exec(s)) !== null) return [`the text is ${textColor(m[1]!)}`];
   // it is labelled "Breadcrumb" (a navigation bar)
   if ((m = /^(?:it is labell?ed|its label is|it is called) ("[^"]+")$/.exec(s)) !== null) return [`the label says ${m[1]}`];
+  // it is on the right / it sits on the right / it is at the end
+  if (/^it (?:is|sits) (?:on the right|at the end|pushed to the (?:right|end))$/.test(s)) return ["it sits at the end"];
   // it has no padding / no gap between its children
   if ((m = /^it has no (padding|margin)$/.exec(s)) !== null) return [`it has 0 ${m[1]}`];
   if (/^it has no (?:gap|space) between (?:its )?children$/.test(s)) return ["it has 0 gap between children"];

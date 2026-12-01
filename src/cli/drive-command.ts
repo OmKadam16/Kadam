@@ -6,6 +6,7 @@ import { compileText } from "../compiler/compile.js";
 import { compileProject } from "../compiler/project.js";
 import { findChrome } from "../drive/chrome.js";
 import { DriveSession } from "../drive/session.js";
+import { FAILED } from "../drive/checks.js";
 
 /**
  * D-53: `kadam drive [path] [--width 390] [--do "open /; click download; check"]`
@@ -57,7 +58,7 @@ export async function runDriveCommand(args: readonly string[]): Promise<number> 
       console.log(`> ${command}`);
       for (const line of await session.run(command)) {
         console.log(`  ${line}`);
-        if (/^(problem:|cannot |failed:|nothing on |no page |I don't know )/.test(line)) failed = true;
+        if (FAILED.test(line)) failed = true;
       }
     }
     return failed ? 1 : 0;

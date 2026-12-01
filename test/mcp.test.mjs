@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -48,7 +48,7 @@ test("the handshake, the tools, and short descriptions", async (t) => {
   assert.deepEqual(init.result.capabilities, { tools: { listChanged: false } });
   mcp.notify("notifications/initialized");
   const { tools } = (await mcp.send("tools/list", {})).result;
-  assert.deepEqual(tools.map((tool) => tool.name), ["kadam_reference", "kadam_check", "kadam_fix", "kadam_outline", "kadam_drive", "kadam_look"]);
+  assert.deepEqual(tools.map((tool) => tool.name), ["kadam_reference", "kadam_check", "kadam_fix", "kadam_outline", "kadam_drive", "kadam_test", "kadam_look"]);
   // A client sends every tool definition with every request: keep them small.
   assert.ok(JSON.stringify(tools).length < 2600, `tool definitions are ${JSON.stringify(tools).length} characters`);
   const unknown = await mcp.send("resources/list", {});
@@ -99,6 +99,11 @@ test("drive keeps one browser, rebuilds when files change, and look returns a pi
   assert.equal(look.content[0].type, "image");
   assert.equal(look.content[0].mimeType, "image/png");
   assert.ok(Buffer.from(look.content[0].data, "base64").subarray(1, 4).toString() === "PNG");
+  // D-54: saved checks run in the same browser.
+  mkdirSync(join(dir, "checks"), { recursive: true });
+  writeFileSync(join(dir, "checks/invite.check"), "click inviteButton\nexpect inviteDialog open\nexpect pageTitle says \"This month\"\n");
+  const tested = await mcp.call("kadam_test", {});
+  assert.equal(tested.content[0].text, "kadam test: 1 check, 2 expectations, all passed");
   const missing = await mcp.call("kadam_drive", { steps: "click nowhere" });
   assert.equal(missing.isError, true);
   await mcp.close();

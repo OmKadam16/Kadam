@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { compileProject, libraryComponentNames } from "../dist/compiler/project.js";
 import { outlinePage } from "../dist/compiler/outline.js";
@@ -76,4 +79,48 @@ test("kadam drive: a form says why it is not sent, and nothing leaves the site",
   assert.match(out, /> click button1\n  focus on field1\n  not sent: field1 \(.+\), field2 \(Enter an email address like you@example\.com\), textArea1 \(.+\)/);
   assert.match(out, /it tried to open POST https:\/\/example\.com\/contact \(another site; stopped\)/);
   assert.match(out, /no problems on \/contact\/ at 1280px/);
+});
+
+test("kadam drive: words that change in place, and typing several words", { skip: findChrome() === null ? "no Chrome on this machine" : false, timeout: 120000 }, () => {
+  const out = kadam("drive", "examples/showcase/pantry", "--do", "click button5; click button6; click button3; click button1; type field1 12 Elm St").stdout;
+  assert.match(out, /> click button5\n  text2 now says "1"/);
+  assert.match(out, /> click button6\n  text2 now says "2"/);
+  assert.match(out, /> click button3\n  hidden: veg1\n/);
+  assert.match(out, /field1 is now "12 Elm St"/);
+});
+
+test("saved checks: steps in quotes split right, and comments and blank lines are skipped", async () => {
+  const { splitQuoted } = await import("../dist/drive/session.js");
+  const { readChecks } = await import("../dist/drive/checks.js");
+  assert.deepEqual(splitQuoted('type "Address" "12 Elm St"'), [{ text: "type", quoted: false }, { text: "Address", quoted: true }, { text: "12 Elm St", quoted: true }]);
+  const [cart, shop] = readChecks(`${root}examples/showcase/pantry`);
+  assert.equal(cart.path, "checks/cart.check");
+  assert.deepEqual(cart.steps[0], { line: 2, text: 'expect "0" shown' });
+  assert.ok(shop.steps.every((step) => !step.text.startsWith("#")));
+});
+
+test("kadam drive expect: ok, or what it found; a thing by its words", { skip: findChrome() === null ? "no Chrome on this machine" : false, timeout: 120000 }, () => {
+  const run = kadam("drive", "examples/showcase/pantry", "--do", 'click "Add"; click button5; expect text2 says "1"; expect text2 says "3"; click "Checkout"; expect checkoutDialog1 open; type "Address" "12 Elm"; expect field1 is "12 Elm"; expect no problems');
+  const out = run.stdout;
+  assert.match(out, /several things say "Add": button5, button6, button7; use one of those names/);
+  assert.match(out, /> expect text2 says "1"\n  ok/);
+  assert.match(out, /> expect text2 says "3"\n  problem: expected text2 to say "3", but it says "1"/);
+  assert.match(out, /> expect checkoutDialog1 open\n  ok/);
+  assert.match(out, /> expect field1 is "12 Elm"\n  ok/);
+  // With the dialog open, the page behind it is not reported as covered.
+  assert.match(out, /> expect no problems\n  ok/);
+  assert.equal(run.status, 1);
+});
+
+test("kadam test: one line when the saved checks pass; the failing step when one does not", { skip: findChrome() === null ? "no Chrome on this machine" : false, timeout: 120000 }, () => {
+  const pass = kadam("test", "examples/showcase/pantry");
+  assert.equal(pass.stdout, "kadam test: 2 checks, 16 expectations, all passed\n");
+  assert.equal(pass.status, 0);
+  const dir = mkdtempSync(join(tmpdir(), "kadam-test-"));
+  cpSync(`${root}examples/showcase/pantry`, dir, { recursive: true });
+  const page = join(dir, "pages/home.kdm");
+  writeFileSync(page, readFileSync(page, "utf8").replace('says "Fruit". When clicked, it shows the fruit list and hides the veg list.', 'says "Fruit". When clicked, it shows the fruit list.'));
+  const fail = kadam("test", dir);
+  assert.equal(fail.stdout, "checks/shop.check:4: expect veg1 hidden\n  problem: expected veg1 to be hidden, but it is shown\nkadam test: 1 of 2 checks failed\n");
+  assert.equal(fail.status, 1);
 });

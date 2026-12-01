@@ -41,6 +41,14 @@ export function agentTopic(topic: string): string | null {
     .flatMap((template) => (template.examples ?? []).slice(0, 3).map((example) => `${capital(example)}.`));
   const lines: string[] = [`# Kadam: ${topic} sentences (each describes the last thing named; in blocks, lower case without the full stop)`];
   for (let at = 0; at < examples.length; at += 6) lines.push(examples.slice(at, at + 6).join(" · "));
+  if (topic === "behaviour") {
+    // In paragraphs, things are named by the words of their headers; the quoted names above are the block form.
+    lines.push(
+      "## In paragraphs, name things by their header words",
+      'Cart panel: · When clicked, it shows the cart panel. · It shows the fruit panel and hides the veg panel. · It shows and hides the delivery note. · It opens the checkout dialog. · It closes the dialog.',
+      'Nav bar: It remembers count, a number that starts as 0. · Text says "0". The text shows count of nav1. · When clicked, add 1 to count of nav1. · Only a button shows, hides or counts; a link goes somewhere.',
+    );
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -85,5 +93,6 @@ export function agentReference(): string {
     "## The loop",
     "kadam check: errors with fixes; kadam fix --first applies fix 1. kadam outline: the page's names and actions.",
     'kadam drive --do "click start; type email \\"a@b.c\\"; width 390; check": acts by name, says what changed and any problem. No screenshots needed.',
+    'Save checks in checks/<name>.check, one step a line: click "Add" · expect cartCount says "1" · expect cartPanel shown|hidden · expect email is "a@b.c" · expect no problems. kadam test runs them all: one line when they pass.',
   ].join("\n") + "\n";
 }

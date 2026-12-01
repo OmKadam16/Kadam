@@ -28,6 +28,7 @@ import { runFixCommand } from "./fix-command.js";
 import { runFontsCommand } from "./fonts-command.js";
 import { runOutlineCommand } from "./outline-command.js";
 import { runDriveCommand } from "./drive-command.js";
+import { runTestCommand } from "./test-command.js";
 import { serveMcp } from "../mcp/server.js";
 import { compileWebComponents } from "../compiler/web-components.js";
 import { compileProject } from "../compiler/project.js";
@@ -116,6 +117,9 @@ if (first === "fix") {
 if (first === "mcp") {
   await serveMcp(resolve(args[1] ?? "."));
   process.exit(0);
+}
+if (first === "test") {
+  process.exit(await runTestCommand(args.slice(1)));
 }
 if (first === "drive") {
   process.exit(await runDriveCommand(args.slice(1)));
@@ -643,7 +647,10 @@ Commands:
                                        check, fix, outline, drive and look (D-53)
   drive [path] [--do "open /; click x"] Drive the site in a hidden Chrome by element name,
        [--width 390] [--script file]   answering in short text: what changed, what the
-                                       source expected, and problems (D-53)
+                                       source expected, and problems (D-53); expect x says
+                                       "...", shown, hidden, is "...", open (D-54)
+  test [project] [--width 390]        Run the saved checks in checks/*.check (drive steps);
+                                       one line when they all pass (D-54)
   outline [path] [--page /route]      Each page's structure, names and actions in a few
                                        hundred tokens, for coding agents (D-53)
   fonts list|info|add <Family>        See the 2,000+ free fonts (150 are built in), or
