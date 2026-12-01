@@ -35,6 +35,7 @@
     "check": "npm run typecheck && npm test",
     "prepack": "npm run build",
     "probes": "npm run build && node test/helpers/probe-report.mjs",
+    "first-try": "node bench/first-try.mjs",
     "test:browser": "npm run build && playwright test -c test/browser/playwright.config.mjs",
     "test:safari": "npm run build && playwright test -c test/browser/playwright.webkit.config.mjs"
   },

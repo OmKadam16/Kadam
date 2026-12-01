@@ -8,3 +8,8 @@ examples/**/dist/
 test-results/
 playwright-report/
 site/dist/
+
+# Secrets: never committed.
+.env
+# First-try runs write their projects here.
+bench/first-try-runs/

@@ -52,3 +52,18 @@ test("the pantry example builds, and its filter buttons are not disclosures", ()
   assert.doesNotMatch(controllers, /home-button3/);
   assert.match(controllers, /\["home-button8",\["home-delivery1"\],null\]/);
 });
+
+test("an email input, and it takes a phone number: the kind of answer a field takes", () => {
+  assert.match(blocks('A form:\n    An email input labelled "Email".'), /it accepts email addresses/);
+  assert.match(blocks('A form:\n    An input labelled "Phone". It takes a phone number.'), /it accepts phone numbers/);
+  assert.match(blocks('A form:\n    An input labelled "Site". It takes a web address.'), /it accepts web addresses/);
+});
+
+test("a fix applied without asking is a slip of a letter, never another word", () => {
+  const [slip] = proseErrors('A big blck button says "Send".');
+  assert.equal(slip.fixes[0].text, "black");
+  const [word] = proseErrors('A form:\n    An emial input labelled "Email".');
+  assert.equal(word.fixes?.[0]?.text, "email");
+  const [other] = proseErrors('A dark input labelled "Email".');
+  assert.ok(other === undefined || other.fixes === undefined || other.fixes.every((fix) => fix.text !== "small"));
+});

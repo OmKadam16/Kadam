@@ -210,6 +210,7 @@ const VOCABULARY: readonly string[] = [
   ...SIZE_WORDS,
   ...Object.keys(STYLE_WORDS),
   ...Object.keys(BOX_WORDS),
+  "email", "phone", "date", "url", "file",
   ...NAMED_COLORS,
   "says", "shows", "called", "with", "without", "and", "on", "the", "left", "right", "after", "that", "gap", "of", "decorative", "but",
 ];
@@ -1550,6 +1551,10 @@ class Translator {
         add("it is decorative");
         continue;
       }
+      if (FIELD_TYPE_WORDS[value] !== undefined && kind === "text field") {
+        add(FIELD_TYPE_WORDS[value]!);
+        continue;
+      }
       if (MEDIA_KINDS.has(kind)) {
         descriptionWords.push(word);
         continue;
@@ -1557,7 +1562,7 @@ class Translator {
       const near = closeWords(value);
       this.#error("KDM2001", `I don't know "${word.text}" in: ${text}`, this.#span(word.start, word.end),
         near.length > 0 ? `did you mean: ${near.join(" | ")}` : "remove it, or see the words in the language spec, section 17",
-        near.map((option) => ({ label: text.replace(word.text, option), span: this.#span(word.start, word.end), text: option })));
+        slips(value, near).map((option) => ({ label: text.replace(word.text, option), span: this.#span(word.start, word.end), text: option })));
     }
 
     // with white text, rounded corners and a soft shadow / without a shadow
@@ -1684,10 +1689,11 @@ class Translator {
     else if (isColor(value)) add(textual && kind !== "button" && kind !== "badge" ? `the text is ${textColor(value)}` : `has a ${value} background`);
     else if (STYLE_WORDS[value] !== undefined) add(STYLE_WORDS[value]!);
     else if (BOX_WORDS[value] !== undefined) for (const line of BOX_WORDS[value]!) add(line);
+    else if (FIELD_TYPE_WORDS[value] !== undefined && kind === "text field") add(FIELD_TYPE_WORDS[value]!);
     else if (value !== "," && value !== "and") {
       const near = closeWords(value);
       this.#error("KDM2001", `I don't know "${word.text}" in: ${text}`, this.#span(word.start, word.end), near.length > 0 ? `did you mean: ${near.join(" | ")}` : undefined,
-        near.map((option) => ({ label: option, span: this.#span(word.start, word.end), text: option })));
+        slips(value, near).map((option) => ({ label: option, span: this.#span(word.start, word.end), text: option })));
     }
   }
 
@@ -2044,6 +2050,12 @@ export function rephrase(sentence: string): string[] | null {
   if ((m = /^(?:the text|its text|it) is (gray|grey)$/.exec(s)) !== null) return [`the text is ${textColor(m[1]!)}`];
   // it is labelled "Breadcrumb" (a navigation bar)
   if ((m = /^(?:it is labell?ed|its label is|it is called) ("[^"]+")$/.exec(s)) !== null) return [`the label says ${m[1]}`];
+  // It takes an email address. / It accepts a phone number.
+  if ((m = /^it (?:takes|accepts|asks for|is for) (?:an? )?(email address(?:es)?|emails?|phone numbers?|telephone numbers?|dates?|web address(?:es)?|urls?|links?|colou?rs?|files?)$/.exec(s)) !== null) {
+    const what = m[1]!.replace(/^colou?rs?$/, "colors").replace(/^(?:telephone|phone) numbers?$/, "phone numbers").replace(/^(?:emails?|email address(?:es)?)$/, "email addresses")
+      .replace(/^(?:web address(?:es)?|urls?|links?)$/, "web addresses").replace(/^dates?$/, "dates").replace(/^files?$/, "files");
+    return [`it accepts ${what}`];
+  }
   // it is on the right / it sits on the right / it is at the end
   if (/^it (?:is|sits) (?:on the right|at the end|pushed to the (?:right|end))$/.test(s)) return ["it sits at the end"];
   // it has no padding / no gap between its children
@@ -2275,3 +2287,28 @@ export function proseVocabulary(): { nouns: readonly string[]; sizes: readonly s
     boxes: Object.keys(BOX_WORDS),
   };
 }
+
+/**
+ * The suggestions sure enough to be a fix that \`kadam fix --first\` applies on its own: a slip of one
+ * letter (blck, black), or two in a long word. Another real word (email, small) stays a hint only.
+ */
+function slips(word: string, near: readonly string[]): string[] {
+  const swapped = (a: string, b: string): boolean => {
+    if (a.length !== b.length) return false;
+    const at = [...a].findIndex((letter, index) => letter !== b[index]);
+    return at !== -1 && a[at] === b[at + 1] && a[at + 1] === b[at] && a.slice(at + 2) === b.slice(at + 2);
+  };
+  return near.filter((option) => editDistance(word, option) <= (word.length >= 7 ? 2 : 1) || swapped(word, option));
+}
+
+/** `An email input labelled "Email".`: the kind of answer a text field takes. */
+const FIELD_TYPE_WORDS: Readonly<Record<string, string>> = {
+  email: "it accepts email addresses",
+  phone: "it accepts phone numbers",
+  telephone: "it accepts phone numbers",
+  date: "it accepts dates",
+  url: "it accepts web addresses",
+  color: "it accepts colors",
+  colour: "it accepts colors",
+  file: "it accepts files",
+};
