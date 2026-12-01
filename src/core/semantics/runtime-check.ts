@@ -132,7 +132,11 @@ export function checkRuntime(
   const state = (reference: StateReference, from: ElementNode, expected: StateType | null, what: string): DeclaredState | null => {
     const resolved = resolveState(reference, from, index);
     if (typeof resolved === "string") {
-      diagnostics.error("KDM3012", resolved, reference.span, "state is declared with it remembers <name>, a boolean|number|text that starts as <value>");
+      // Say where a value of that name lives, so the fix is one word.
+      const owners = [...new Set(index.states.filter((declared) => declared.name === reference.name).map((declared) => declared.owner.name))];
+      diagnostics.error("KDM3012", resolved, reference.span, owners.length > 0
+        ? `${reference.name} is remembered by ${owners.join(", ")}: write ${reference.name} of ${owners[0]} (or just ${reference.name} inside it)`
+        : "state is declared with it remembers <name>, a boolean|number|text that starts as <value>");
       return null;
     }
     if (expected !== null && resolved.type !== expected) {
@@ -152,7 +156,8 @@ export function checkRuntime(
   const target = (reference: ElementReference, from: ElementNode): ElementNode | null => {
     const resolved = resolveElement(reference, from, index);
     if (typeof resolved === "string") {
-      diagnostics.error("KDM3012", resolved, reference.span, "name an element on this page, in quotes");
+      const named = [...index.elements.entries()].filter(([, element]) => element !== null).map(([name]) => name);
+      diagnostics.error("KDM3012", resolved, reference.span, named.length > 0 && named.length <= 12 ? `names on this page: ${named.join(", ")}` : "name an element on this page, in quotes (kadam outline lists them)");
       return null;
     }
     return resolved;

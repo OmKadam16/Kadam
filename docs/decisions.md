@@ -2226,6 +2226,35 @@ and hides another is a choice, not a disclosure, so it no longer gets
 not report words that change in place (a counter) and kept only the first word
 typed; it now says `text2 now says "2"` and types every word.
 
+**First-try test 4, by GPT-5, 2026-12-01.** The first test by an agent
+from another company (`npm run first-try`, report in `bench/FIRST-TRY.md`).
+Given only the core reference and the kadam tools, GPT-5 built the pricing
+page with tabs (13 turns, 47,001 tokens) and the contact form (17 turns,
+68,998 tokens), and both passed checks it never saw. The shop page did not
+build in 30 turns (217,915 tokens). Every one of its errors came from naming:
+`A dialog called checkoutDialog:` ignored the name in a header, so nothing it
+wrote could reach the dialog. Fixed from the run: `called` names in headers;
+`A text field.` or `A form.` with lines under it reads as a header (a sentence
+with quoted words stays an error with a fix); `The page title is "..."`; a
+remembered value by its owner's header words (`count of the cart panel`); an
+error for `The page remembers ...` saying where the value belongs; errors
+for unknown names that list the names that exist, and for an unknown value
+that say which thing remembers it; and `It starts hidden.` on a dialog, which
+kept the dialog hidden once it opened, now does nothing extra. With these,
+all three pages GPT-5 left behind pass their checks unchanged.
+
+**Second GPT-5 run, 2026-12-01.** With those fixes all three pages passed
+their checks: pricing in 15 turns (59,645 tokens), contact in 15 (56,430) and
+shop in 9 (31,466), against 30 turns and 217,915 tokens when it failed. The
+whole run took 147,541 tokens, down from 333,914 (56% fewer). The shop page
+was valid on its first write. The only errors left were on the contact form:
+`It submits the form.` indented under its button, and a form with no
+destination. Lines that describe (It, Its, The, When...) indented under a
+button, link or other thing that holds nothing now describe it, and the core
+reference has one line on forms. The noun list in the core now gives one word
+per thing (nav bar, not also navbar and menu bar), which paid for that line.
+The first run's report is kept as `bench/FIRST-TRY-run1.md`.
+
 **MCP server 2026-11-30.** `kadam mcp` serves reference, check, fix, outline,
 drive and look over stdio, written with Node's own modules. One browser stays
 open for the session and the site is rebuilt only when its files change; the

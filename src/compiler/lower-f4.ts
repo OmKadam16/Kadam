@@ -218,7 +218,8 @@ export function lowerRuntime(
         continue;
       }
       const statement = inner(scoped);
-      if (statement.type === "starts-hidden") addAttribute(element, "data-kdm-hidden");
+      // A dialog starts closed already; hiding it as well would keep it hidden once it opens.
+      if (statement.type === "starts-hidden" && !(element.kind?.reference.type === "builtin-kind" && element.kind.reference.name === "dialog")) addAttribute(element, "data-kdm-hidden");
       if (statement.type === "visibility-binding") {
         const state = stateFor(statement.state, element);
         const breakpoint = scoped.type === "responsive" ? scoped.breakpoint : null;

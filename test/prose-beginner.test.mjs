@@ -25,7 +25,7 @@ test("every mistake has a message that says what to do, and a fix", () => {
   assert.deepEqual(said, [
     ['a new sentence seems to start at "Text"; sentences end with a full stop', 'A big heading says "Welcome". Text says "Hello there"'],
     ['the lines under "Hero section" are indented, but it does not end with a colon', "Hero section:"],
-    ['the lines under "A card." are indented, but it does not end with a colon', "A card:"],
+    // `A card.` with lines under it reads as a header (it names a box and holds no quoted words).
     ["the words after says go in quotes", 'A heading says "Welcome"'],
     ["a quote is opened on this line but never closed", 'A button says "Unclosed".'],
     ['I don\'t know "buton" in: A buton says "Go"', 'A button says "Go"'],
@@ -40,7 +40,7 @@ test("kadam fix --first repairs the page so it builds", () => {
   assert.deepEqual(compileProject({ projectRoot: root }).diagnostics.filter((d) => d.severity === "error"), []);
   const fixed = readFileSync(join(root, "pages", "home.kdm"), "utf8");
   assert.match(fixed, /^Hero section:\n {4}A button says "Go"\.$/m);
-  assert.match(fixed, /^ {2}A card:$/m);
+  assert.match(fixed, /^ {2}A card\.$/m);
 });
 
 test("the kadam 0.4 line is optional in a paragraph site, and asked for in a single file", () => {

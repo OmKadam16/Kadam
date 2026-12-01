@@ -486,8 +486,16 @@ class Translator {
       element.children.forEach(collect);
     };
     collect(root);
+    const stateOwners = (line: string): string =>
+      !/^(?:the text shows |when |while |it is (?:hidden|shown) (?:unless|when) |on )/.test(line) ? line
+        : line.replace(/ of (?:the )?([a-z][a-z0-9]*(?: [a-z][a-z0-9]*)*?)(?=$| is | to | and )/g, (whole, words: string) => {
+          // `count of the cart panel`: the owner by the words of its header.
+          if (elementNames.has(words)) return whole;
+          const target = find(words);
+          return target === undefined ? whole : ` of ${target.name}`;
+        });
     const quotedNames = (line: string | null): string | null =>
-      line === null ? null : line.replace(/\b(flip|show|hide|open dialog|close dialog|focus) "([A-Za-z][A-Za-z0-9]*)"/g, (whole, verb: string, name: string) => {
+      line === null ? null : stateOwners(line).replace(/\b(flip|show|hide|open dialog|close dialog|focus) "([A-Za-z][A-Za-z0-9]*)"/g, (whole, verb: string, name: string) => {
         if (elementNames.has(name)) return whole;
         const target = find(name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
         return target === undefined ? whole : `${verb} ${JSON.stringify(target.name)}`;
@@ -925,6 +933,24 @@ class Translator {
       const under = lines.slice(index + 1, to).find((candidate) => candidate.indent !== -1);
       if (under !== undefined && under.indent > line.indent && !line.text.endsWith(":") && !line.text.endsWith("?")) {
         const fixed = `${line.text.replace(/\.$/, "")}:`;
+        // `A text field.` or `A form.` with lines under it: the lines describe it, as under a header.
+        // A sentence with words in quotes (`A button says "Send".`) would lose them as a header, so it stays an error.
+        const plain = /^[^".:]+\.$/.test(line.text);
+        const named = findKind(words(line.text.replace(/\.$/, ""), line.start));
+        const leaf = named !== null && (MEDIA_KINDS.has(named.kind) || TEXT_KINDS.has(named.kind) || named.kind === "button" || named.kind === "divider");
+        if (plain && named !== null && !leaf) {
+          lines = [...lines.slice(0, index), { ...line, text: fixed }, ...lines.slice(index + 1)];
+          continue;
+        }
+        // `A button says "Send".` with `It submits the form.` under it: a button holds nothing, so lines
+        // that describe (It, Its, The, When...) can only describe it. They are read as if not indented.
+        let stop = index + 1;
+        while (stop < to && (lines[stop]!.indent === -1 || lines[stop]!.indent > line.indent)) stop += 1;
+        const below = lines.slice(index + 1, stop).filter((candidate) => candidate.indent !== -1);
+        if (leaf && below.every((candidate) => /^(?:It|Its|The|When|While|On|In)\b/.test(candidate.text))) {
+          lines = [...lines.slice(0, index + 1), ...lines.slice(index + 1, stop).map((candidate) => (candidate.indent === -1 ? candidate : { ...candidate, indent: line.indent })), ...lines.slice(stop)];
+          continue;
+        }
         this.#error("KDM2001", `the lines under "${line.text}" are indented, but it does not end with a colon`, this.#span(line.start, line.start + line.text.length),
           "to put things inside it, end the line with a colon; otherwise do not indent the lines under it", [{ label: fixed, span: this.#span(line.start, line.start + line.text.length), text: fixed }]);
         lines = [...lines.slice(0, index), { ...line, text: fixed }, ...lines.slice(index + 1)];
@@ -975,6 +1001,13 @@ class Translator {
     // Layout headers: `Side by side:`, `In 3 columns:`, `Plans, side by side with 24px gap:`.
     const layout: string[] = [];
     let headerText = numbersToDigits(header.text);
+    // `A dialog called checkout:` / `Cart panel, called cart:`: the name the author gave.
+    let calledName: string | null = null;
+    const called = /(?:,\s*|\s)called ([A-Za-z][A-Za-z0-9]*)\b/.exec(headerText);
+    if (called !== null) {
+      calledName = called[1]!;
+      headerText = `${headerText.slice(0, called.index)} ${headerText.slice(called.index + called[0].length)}`.replace(/\s+/g, " ").replace(/\s*,\s*$/, "").trim();
+    }
     // Side by side wraps on small screens; columns step down to 2 on tablets and 1 on phones.
     let centered = false;
     const layouts: readonly [RegExp, (m: RegExpExecArray) => readonly string[]][] = [
@@ -1015,7 +1048,7 @@ class Translator {
     const rest = list.filter((_, index) => found === null || index < found.at || index >= found.at + found.length);
     const named = rest.filter((word) => /^[A-Za-z][A-Za-z0-9]*$/.test(word.text)).map((word) => word.text.toLowerCase());
     const base = named.length > 0 ? camel(named) : found?.base ?? (kind === "container" ? "group" : "section");
-    const element: Element = { name: this.#name(base, null, span), kind, span, statements: [], children: [], alias: list.map((word) => word.lower).join(" ") };
+    const element: Element = { name: this.#name(base, calledName, span), kind, span, statements: [], children: [], alias: list.map((word) => word.lower).join(" ") };
     if (found?.base === "row") element.statements.push({ line: "it arranges its children in a row", span });
     // D-55: a tab's label is the words of its header (`Monthly tab:` is labelled "Monthly").
     if (kind === "tab") {
@@ -1058,9 +1091,17 @@ class Translator {
     const lower = list.map((word) => word.lower).join(" ");
 
     // The page is called "Lumen". The page background is white.
-    if (lower.startsWith("the page is called ") && list.length === 5 && list[4]!.quoted) {
-      this.#title = JSON.parse(list[4]!.text) as string;
+    // The page title is "Lumen." / The page's title is "Lumen". / The title of the page is "Lumen".
+    const titled = /^(?:the page title is|the page 's title is|the page's title is|the title of the page is|the page title says|the page is titled) ("(?:[^"\\]|\\.)*")$/.exec(lower);
+    if (titled !== null || (lower.startsWith("the page is called ") && list.length === 5 && list[4]!.quoted)) {
+      this.#title = JSON.parse(titled !== null ? list.at(-1)!.text : list[4]!.text) as string;
       this.#titleSpan = span;
+      return {};
+    }
+    // The page remembers count: a remembered value belongs to the thing that uses it.
+    if (/^the (?:page|site) remembers /.test(lower)) {
+      this.#error("KDM2001", "a remembered value belongs to a thing on the page, not to the page", span,
+        "put It remembers ... under the nav bar, section or box that holds the things using it; inside that box, write The text shows count. and add 1 to count. (no of ...)");
       return {};
     }
     // A theme colour (`The brand color is #FF0066.`) is a page setting too.
@@ -2279,9 +2320,18 @@ function isDarkColor(value: string): boolean {
 }
 
 /** D-53: the words a paragraph page knows, for `kadam explain --agent`. */
-export function proseVocabulary(): { nouns: readonly string[]; sizes: readonly string[]; styles: readonly string[]; boxes: readonly string[] } {
+export function proseVocabulary(): { nouns: readonly string[]; mainNouns: readonly string[]; sizes: readonly string[]; styles: readonly string[]; boxes: readonly string[] } {
+  // One word per thing it makes (nav bar, not also navbar and menu bar): what an agent needs to write.
+  const seen = new Set<string>();
+  const mainNouns = KIND_NOUNS.filter(([, kind, base]) => {
+    const key = `${kind}|${base}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(([noun]) => noun);
   return {
     nouns: [...new Set(KIND_NOUNS.map(([noun]) => noun))],
+    mainNouns: [...new Set(mainNouns)],
     sizes: [...SIZE_WORDS],
     styles: Object.keys(STYLE_WORDS),
     boxes: Object.keys(BOX_WORDS),

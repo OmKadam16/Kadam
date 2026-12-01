@@ -67,3 +67,41 @@ test("a fix applied without asking is a slip of a letter, never another word", (
   const [other] = proseErrors('A dark input labelled "Email".');
   assert.ok(other === undefined || other.fixes === undefined || other.fixes.every((fix) => fix.text !== "small"));
 });
+
+// From the GPT-5 first-try run (bench/FIRST-TRY.md).
+test("a header can say its name: A dialog called checkoutDialog:", () => {
+  const text = blocks('A button says "Go". When clicked, open dialog "checkoutDialog".\nA dialog called checkoutDialog:\n    A heading says "Checkout".');
+  assert.match(text, /\n {4}checkoutDialog \{\n {8}a dialog/);
+  assert.match(text, /open dialog "checkoutDialog"/);
+  assert.match(blocks('Cart panel, called cart:\n    Text says "a".'), /\n {4}cart \{/);
+});
+
+test("a sentence naming a box, with lines under it, reads as a header; one with quoted words stays an error", () => {
+  const text = blocks('A form.\n    A text field.\n        The label says "Name".');
+  assert.match(text, /a form[\s\S]*a text field\n {12}the label says "Name"/);
+  assert.equal(proseErrors('A form.\n    A text field.\n        The label says "Name".').length, 0);
+  assert.match(proseErrors('A button says "Send".\n    A card:\n        Text says "x".')[0].message, /does not end with a colon/);
+});
+
+test("the page title is ..., and a remembered value by its owner's header words", () => {
+  assert.match(blocks('The page title is "Contact".\nText says "a".'), /^page "Contact" \{/m);
+  const text = blocks('Cart panel:\n    It remembers count, a number that starts as 0.\nText says "0". The text shows count of the cart panel.\nA button says "Add". When clicked, add 1 to count of the cart panel.');
+  assert.match(text, /the text shows count of cart1/);
+  assert.match(text, /when clicked, add 1 to count of cart1/);
+  assert.match(proseErrors('The page remembers count, a number that starts as 0.')[0].message, /belongs to a thing on the page/);
+});
+
+test("a dialog that starts hidden still shows when it opens", async () => {
+  const { compileText } = await import("../dist/compiler/compile.js");
+  const result = compileText("home.kdm", 'kadam 0.4\n\nA button says "Go". When clicked, open dialog "checkoutDialog".\nA dialog called checkoutDialog:\n    It starts hidden.\n    A heading says "Checkout".\n');
+  assert.deepEqual(result.diagnostics.filter((d) => d.severity === "error"), []);
+  const html = String(result.files.find((f) => f.path === "index.html").contents);
+  assert.doesNotMatch(/<dialog[^>]*>/.exec(html)[0], /data-kdm-hidden/);
+});
+
+test("lines indented under a button describe it; a thing indented under a button is still an error", () => {
+  const text = blocks('A form:\n    It sends to "https://example.com/x".\n    A button says "Send".\n        It submits the form.');
+  assert.match(text, /a button\n {12}the text says "Send"\n {12}it submits the form/);
+  assert.equal(proseErrors('A form:\n    It sends to "https://example.com/x".\n    A button says "Send".\n        It submits the form.').length, 0);
+  assert.match(proseErrors('A button says "Go".\n    A card:\n        Text says "x".')[0].message, /does not end with a colon/);
+});
