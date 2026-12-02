@@ -36,6 +36,8 @@ export type IrEffect =
   | { readonly type: "list-clear"; readonly source: string }
   /** D-58: change one field of the row's record: a value, or flip a yes/no. */
   | { readonly type: "item-set"; readonly field: string; readonly flip: boolean; readonly value: IrStateValue | null }
+  /** D-58: scroll an element by most of its width. */
+  | { readonly type: "scroll"; readonly target: string; readonly forward: boolean }
   /** D-56: a short notice in the page's message area. */
   | { readonly type: "message"; readonly text: string }
   /** D-56: JSON to a backend; values are [name, state key]; the sent and failed notes, if any. */
@@ -239,6 +241,8 @@ export function lowerRuntime(
         return { type: "reload", source: effect.source };
       case "message":
         return { type: "message", text: effect.text };
+      case "scroll":
+        return { type: "scroll", target: nodeIdOf(elementFor(effect.target, from)), forward: effect.forward };
       case "list-add": {
         const owner = elementsRemembering.get(effect.source);
         const listed = owner?.statements.find((s) => s.type === "list-state");

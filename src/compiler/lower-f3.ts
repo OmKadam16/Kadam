@@ -33,6 +33,9 @@ export const LOOP_KEYFRAMES: Readonly<Record<string, { readonly timing: string; 
   bounce: { timing: "ease-in-out", duration: "1s", frames: [["0%,\n  100%", [["translate", "0 0"]]], ["50%", [["translate", "0 -8px"]]]] },
   float: { timing: "ease-in-out", duration: "3s", frames: [["0%,\n  100%", [["translate", "0 0"]]], ["50%", [["translate", "0 -6px"]]]] },
   // F8: a slow pan and zoom (Ken Burns).
+  // D-58
+  shake: { timing: "ease-in-out", duration: "0.6s", frames: [["0%,\n  100%", [["translate", "0 0"]]], ["20%,\n  60%", [["translate", "-4px 0"]]], ["40%,\n  80%", [["translate", "4px 0"]]]] },
+  wiggle: { timing: "ease-in-out", duration: "1s", frames: [["0%,\n  100%", [["rotate", "0deg"]]], ["25%", [["rotate", "-3deg"]]], ["75%", [["rotate", "3deg"]]]] },
   zoom: { timing: "ease-in-out", duration: "24s", frames: [["0%,\n  100%", [["scale", "1"], ["translate", "0 0"]]], ["50%", [["scale", "1.08"], ["translate", "-1.5% -1%"]]]] },
 };
 
@@ -445,6 +448,8 @@ export function lowerExtraRules(element: ElementNode, context: F3Context): IrRul
     if (statement.type === "style-rule") {
       for (const [property, value] of statement.declarations) {
         if (property === "--kdm-placeholder") rules.push({ at: null, selector: `${base} .kdm-field-input::placeholder`, declarations: [{ property: "color", value }], reducedMotion: false });
+        // D-58: a carousel's slides keep their width so the row scrolls.
+        if (property === "--kdm-slide") rules.push({ at: null, selector: `${base} > *`, declarations: [{ property: "flex", value: `0 0 ${value}` }, { property: "scroll-snap-align", value: "start" }], reducedMotion: false });
         if (property === "--kdm-change-time") rules.push({ at: null, selector: `${base},\n${base}::before,\n${base}::after`, declarations: [{ property: "transition-duration", value }], reducedMotion: false });
       }
       continue;

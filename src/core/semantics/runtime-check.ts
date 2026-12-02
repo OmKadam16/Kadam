@@ -104,7 +104,22 @@ export function resolveElement(reference: ElementReference, from: ElementNode, i
   if (reference.name === null) return from;
   const element = index.elements.get(reference.name);
   if (element === undefined) return `no element named ${JSON.stringify(reference.name)} on this page`;
-  if (element === null) return `${reference.name} appears more than once on this page; give it a unique name`;
+  if (element === null) {
+    // D-58: a name used in each copy of a component means the one in the same copy: the nearest around `from`.
+    for (let around: ElementNode | null = from; around !== null; around = index.parents.get(around) ?? null) {
+      const found: ElementNode[] = [];
+      const look = (list: readonly ElementNode[]): void => {
+        for (const child of list) {
+          if (child.name === reference.name) found.push(child);
+          look(child.children);
+        }
+      };
+      look([around]);
+      if (found.length === 1) return found[0]!;
+      if (found.length > 1) break;
+    }
+    return `${reference.name} appears more than once on this page; give it a unique name`;
+  }
   return element;
 }
 
@@ -207,6 +222,9 @@ export function checkRuntime(
         state(value.state, from, "number", value.amount >= 0 ? "add" : "subtract");
         return;
       case "message":
+        return;
+      case "scroll":
+        target(value.target, from);
         return;
       case "list-add":
       case "list-clear": {

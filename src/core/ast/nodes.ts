@@ -711,6 +711,8 @@ export type Effect =
   | { readonly type: "list-clear"; readonly source: string; readonly span: Span }
   /** D-58: `flip the done of this todo`, `set the title of this todo to "x"`: change the row's record. */
   | { readonly type: "item-set"; readonly field: string; readonly item: string; readonly value: StateLiteral | "flip"; readonly span: Span }
+  /** D-58: `scroll "photos1" forward | back`: a carousel's arrows. */
+  | { readonly type: "scroll"; readonly target: ElementReference; readonly forward: boolean; readonly span: Span }
   /** D-56: `show the message "Saved"`: a short notice that screen readers announce. */
   | { readonly type: "message"; readonly text: string; readonly span: Span }
   /** D-56: `send count to "/api/orders"` (POST), `put ...`, `patch ...`, `delete "/api/orders/1"`: JSON to any backend. */
@@ -814,7 +816,7 @@ export type F3Statement =
     })
   | (NodeBase & {
       readonly type: "loop";
-      readonly effect: "spin" | "pulse" | "bounce" | "float" | "zoom";
+      readonly effect: "spin" | "pulse" | "bounce" | "float" | "zoom" | "shake" | "wiggle";
       readonly duration: DurationValue | null;
     })
   | (NodeBase & {
@@ -838,6 +840,8 @@ export type StatementScope =
   | { readonly kind: "dark" }
   /** D-52: `when printed, ...` */
   | { readonly kind: "print" }
+  /** D-58: `in high contrast mode, ...` (prefers-contrast: more). */
+  | { readonly kind: "contrast" }
   /** kadam 0.3: `when suite is "terminal", has a #FFFFFF background`. */
   | { readonly kind: "state"; readonly state: StateReference; readonly value: StateLiteral }
   | { readonly kind: "breakpoint"; readonly name: string; readonly minWidth: number }

@@ -429,6 +429,10 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     // D-58: the row's record changes; the list shows it again (with its filters) at the end of run().
     if (effects.has("item-set")) cases.push('      case "item-set": if (item !== null) { item.record[effect[1]] = effect[2] === 1 ? !item.record[effect[1]] : effect[3]; keepList(item.source); } break;');
   }
+  if (effects.has("scroll")) {
+    // D-58: a carousel moves by most of its width; instantly for people who prefer reduced motion.
+    cases.push('      case "scroll": { const track = nodes.get(effect[1]); track.scrollBy({ left: effect[2] * track.clientWidth * 0.85, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); break; }');
+  }
   if (effects.has("message")) {
     // D-56: one message area for the page, in place from the start so screen readers announce it.
     lines.push(
@@ -577,6 +581,8 @@ function compactEffect(effect: IrEffect): readonly unknown[] {
       return ["send", effect.method, effect.url, effect.values, effect.sent, effect.failed];
     case "message":
       return ["message", effect.text];
+    case "scroll":
+      return ["scroll", effect.target, effect.forward ? 1 : -1];
     case "list-add":
       return ["list-add", effect.source, effect.field, effect.control];
     case "list-remove":

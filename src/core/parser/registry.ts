@@ -70,7 +70,7 @@ import {
   matchSelfCenter,
   matchSticky,
 } from "./matchers-f2.js";
-import { matchBlend, matchChangeTime, matchCursor, matchListMarker, matchPlaceholderColor, matchTextRule, matchTransformRule } from "./matchers-d52.js";
+import { matchBlend, matchChangeTime, matchCursor, matchListMarker, matchMoreRule, matchPlaceholderColor, matchTextRule, matchTransformRule } from "./matchers-d52.js";
 import {
   matchBackdropBlur,
   matchBackgroundImage,
@@ -186,6 +186,9 @@ const D52_TEMPLATES: readonly StatementTemplate[] = [
   { id: "text-rule", description: "Text shadow, wrapping, small caps, tabular numbers, indent (D-52)", since: "0.3",
     examples: ["the text has a soft shadow", "the text does not wrap", "the text is balanced", "the numbers are tabular", "the first line is indented by 24px"],
     match: (tokens) => matchTextRule(tokens) },
+  { id: "more-rule", description: "Easing, word spacing, hyphens, columns, underline, selection, caret, scrollbar, drop shadow, perspective, conic gradients (D-58)", since: "0.3",
+    examples: ["its changes ease out", "it drops down", "it holds a dropdown", "each slide is 80% wide", "it spans 2 rows", "it comes first", "its rows are 200px tall", "the words are spaced by 4px", "long words break with hyphens", "the text flows in 2 columns", "the underline is 2px thick", "it cannot be selected", "it ignores the mouse", "the caret is #2563EB", "the scrollbar is gray", "it has a drop shadow", "it has 800px perspective", "the background is a conic gradient of red, yellow and blue"],
+    match: (tokens) => matchMoreRule(tokens) },
   { id: "cursor", description: "Mouse cursor (D-52)", since: "0.3",
     examples: ["the cursor is a pointer", "the cursor is not allowed"], match: (tokens) => matchCursor(tokens) },
   { id: "list-marker", description: "Bullets and numbers of a list (D-52)", since: "0.3",
@@ -822,6 +825,10 @@ function matchLineStatements(
   if (context.allowResponsive && isDarkModeLine(tokens)) {
     return matchDarkLine(tokens, context, templates);
   }
+  // D-58: `in high contrast mode, <statement>`.
+  if (context.allowResponsive && ["in", "high", "contrast", "mode"].every((word, at) => tokens[at]?.text.toLowerCase() === word)) {
+    return matchContrastLine(tokens, context, templates);
+  }
   // D-52: `when printed, <statement>` applies it on paper.
   if (context.allowResponsive && tokens[0]?.text.toLowerCase() === "when" && tokens[1]?.text.toLowerCase() === "printed") {
     return matchPrintLine(tokens, context, templates);
@@ -1138,6 +1145,21 @@ function matchDarkLine(
   if (statement === null) return failed();
   diagnostics.push(...versionError);
   const scoped: ScopedStatement = { type: "scoped", scope: { kind: "dark" }, statement, span };
+  const selected = { template: SCOPED_TEMPLATE, body: { statement: scoped, diagnostics } };
+  return { matches: [selected], diagnostics, selected };
+}
+
+/** D-58: `in high contrast mode, <statement>`. */
+function matchContrastLine(tokens: readonly Token[], context: TemplateContext, templates: readonly StatementTemplate[]): MatchLineResult {
+  const diagnostics: DiagnosticSpec[] = [];
+  const comma = tokens[4];
+  if (comma?.kind !== "comma") {
+    diagnostics.push({ code: "KDM2010", message: "a comma is required after in high contrast mode", span: comma?.span ?? tokens[3]!.span, hint: "write: in high contrast mode, it has a 2px black border" });
+    return { matches: [{ template: SCOPED_TEMPLATE, body: { statement: null, diagnostics } }], diagnostics, selected: null };
+  }
+  const statement = matchScopedInner(tokens.slice(5), "in high contrast mode", comma.span, context, templates, diagnostics);
+  if (statement === null) return { matches: [{ template: SCOPED_TEMPLATE, body: { statement: null, diagnostics } }], diagnostics, selected: null };
+  const scoped: ScopedStatement = { type: "scoped", scope: { kind: "contrast" }, statement, span: spanFromTokens(tokens) };
   const selected = { template: SCOPED_TEMPLATE, body: { statement: scoped, diagnostics } };
   return { matches: [selected], diagnostics, selected };
 }

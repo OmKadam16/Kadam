@@ -43,6 +43,8 @@ export function agentTopic(topic: string): string | null {
   for (let at = 0; at < examples.length; at += 6) lines.push(examples.slice(at, at + 6).join(" · "));
   if (topic === "layout") {
     lines.push("## Tabs in paragraphs", "Plans tabs: · Monthly tab: (its lines are the panel; Monthly is the label) · It starts on the yearly tab. · The tabs are pills.");
+    lines.push("## Patterns", "Photos, a carousel: (its lines are the slides; Previous and Next are made) · Account, a dropdown: (its lines are the menu under an Account button)",
+      "components.kdm: A Counter is a card with a ___ title: then its parts indented; each use keeps its own remembered values.");
   }
   if (topic === "behaviour") {
     // In paragraphs, things are named by the words of their headers; the quoted names above are the block form.

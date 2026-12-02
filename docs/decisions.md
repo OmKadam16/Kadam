@@ -2651,3 +2651,17 @@ stay as they are), 3D models beyond D-47, and real-time sockets.
   `test/fixtures/server-shop`) get the small helpers for addresses with
   values in their script; nothing else changed.
 
+**Parts B and C implemented 2026-12-02**, as in `docs/language-spec.md`
+section 17.3g. Part B needed two changes: component definitions in
+`components.kdm` can hold parts (a definition ending with a colon), and a
+name used in every copy of a component resolves to the copy around the
+sentence. State keys were already per use. Part C added the carousel, the
+dropdown, the scroll step, `In high contrast mode, ...`, shake and wiggle,
+easing words and the CSS sentences listed there. Not done yet, for a later
+step: a meter, an address block and field groups, named grid areas, offsets
+inside a parent, and the one-line CSS sentences per screen size
+(`On phones, it comes first.`); style rules still apply to every width.
+Tested in `test/patterns.test.mjs`, `test/browser/patterns.spec.mjs` (Chrome
+and Safari's engine, with axe) and the saved checks of
+`test/fixtures/patterns-site`.
+

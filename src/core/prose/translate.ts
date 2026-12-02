@@ -1036,6 +1036,47 @@ class Translator {
           index = end;
           continue;
         }
+        // D-58: `Photos, a carousel:` (slides in a row that snaps, with Previous and Next) and
+        // `Account, a dropdown:` (a button that opens the links under it as a menu; Escape closes it).
+        const pattern = /^(.+?),? an? (carousel|slider of slides|dropdown(?: menu)?)$/i.exec(header.text);
+        if (pattern !== null) {
+          const words = pattern[1]!.trim();
+          const box = this.#groupElement({ ...header, text: `${words}:`.replace(/:$/, "") }, gap, parent);
+          gap = null;
+          if (box !== null) {
+            const at = this.#span(header.start, header.end);
+            parent.children.push(box);
+            if (/^carousel|slider/i.test(pattern[2]!)) {
+              const track: Element = { name: this.#name(`${box.name.replace(/\d+$/, "")}Slides`, null, at), kind: "container", span: at, statements: [
+                { line: "it arranges its children in a row", span: at }, { line: "its children snap into place", span: at }, { line: "it scrolls horizontally", span: at }, { line: "it has 16px gap between children", span: at }, { line: "each slide is 80% wide", span: at },
+              ], children: [] };
+              box.children.push(track);
+              this.#group(lines, index + 1, end, track, false);
+              const controls: Element = { name: this.#name(`${box.name.replace(/\d+$/, "")}Arrows`, null, at), kind: "container", span: at, statements: [{ line: "it arranges its children in a row", span: at }, { line: "it has 8px gap between children", span: at }], children: [] };
+              for (const [label, way] of [["Previous", "back"], ["Next", "forward"]] as const) {
+                controls.children.push({ name: this.#name(label === "Previous" ? "previous" : "next", null, at), kind: "button", span: at, statements: [{ line: `the text says "${label}"`, span: at }, { line: `when clicked, scroll ${JSON.stringify(track.name)} ${way}`, span: at }], children: [] });
+              }
+              box.children.push(controls);
+            } else {
+              box.statements.push({ line: "it holds a dropdown", span: at });
+              const menu: Element = { name: this.#name(`${box.name.replace(/\d+$/, "")}Menu`, null, at), kind: "container", span: at, statements: [
+                { line: "it starts hidden", span: at }, { line: "it drops down", span: at }, { line: "has a white background", span: at }, { line: "has a soft shadow", span: at },
+                { line: "it has 8px padding", span: at }, { line: "has rounded corners", span: at },
+                { line: "it arranges its children in a column", span: at }, { line: "it has 4px gap between children", span: at },
+              ], children: [] };
+              const button: Element = { name: this.#name(`${box.name.replace(/\d+$/, "")}Button`, null, at), kind: "button", span: at, statements: [
+                { line: `the text says ${JSON.stringify(words)}`, span: at }, { line: `when clicked, flip ${JSON.stringify(menu.name)}`, span: at },
+                { line: `when the Escape key is pressed, hide ${JSON.stringify(menu.name)}`, span: at },
+              ], children: [] };
+              menu.statements.push({ line: `when the Escape key is pressed, hide ${JSON.stringify(menu.name)}`, span: at });
+              box.children.push(button, menu);
+              this.#group(lines, index + 1, end, menu, false);
+            }
+            subject = box;
+          }
+          index = end;
+          continue;
+        }
         // D-58: `Only when signedIn is true:` shows what it holds only then; an `Otherwise:` right after shows the rest.
         const only = /^only (?:when|if|while) (.+?)(?: is (.+))?$/i.exec(header.text);
         const otherwise = /^(?:otherwise|else|if not)$/i.test(header.text);
@@ -1305,7 +1346,8 @@ class Translator {
     const effect = /^(an? (\S+ )?highlight sweeps under |an? (\S+ )?(glow|spotlight) follows the cursor$|grain surrounds the cursor|(\S+ )?pixels pop out around the cursor$)/.test(lower);
     const background = /^(?:add|put|use|set)\b.* (?:as|in|for) the background$/.test(lower);
     // D-58: timers (`Every 30 seconds, ...`, `After 3 seconds, ...`) describe the thing they are written on.
-    const timer = /^(?:every (?:\d+(?:\.\d+)? )?(?:seconds?|minutes?)|after \d+(?:\.\d+)? (?:seconds?|minutes?)) ,/.test(lower);
+    const timer = /^(?:every (?:\d+(?:\.\d+)? )?(?:seconds?|minutes?)|after \d+(?:\.\d+)? (?:seconds?|minutes?)) ,/.test(lower)
+      || /^(?:long words break|clicks go through it)\b/.test(lower);
     if (timer || effect || background || /^(it|its|when|while|on|in|everything|the background|the text|the gradient|the words|the corners|the border|each|every|the image|the description)\b/.test(lower)) {
       if (target === null) {
         this.#error("KDM2001", `"${firstWords(piece.text)}" has nothing to describe yet`, span, "name the thing first, for example: A card says \"...\".");
@@ -1415,7 +1457,7 @@ class Translator {
       return;
     }
     // The background is a blue to white gradient from left to right.
-    const background = /^the background is (.+)$/.exec(lowerFirstWords(text, list));
+    const background = /^the background is (?!a conic gradient)(.+)$/.exec(lowerFirstWords(text, list));
     if (background !== null) {
       for (const line of backgroundLines(background[1]!)) this.#statement(line, span, target);
       return;
@@ -1937,13 +1979,34 @@ class Translator {
       emit(`component ${name}${blanks.length === 0 ? "" : ` takes ${blanks.map((blank) => `${article(blank)} as text`).join(", ")}`} {`, span);
       emit(`    ${root.name} {`, span);
       emit(`        ${article(root.kind)}`, span);
-      for (const statement of root.statements) emit(`        ${statement.line}`, statement.span);
-      for (const child of root.children) {
-        emit(`        ${child.name} {`, child.span);
-        emit(`            ${article(child.kind)}`, child.span);
-        for (const statement of child.statements) emit(`            ${statement.line}`, statement.span);
-        emit("        }", child.span);
-      }
+      // D-58: references to the component's own parts by their words (`it shows and hides the details`).
+      this.#resolveLocal(root);
+      // D-58: words with the component's own remembered values in them follow those values.
+      const remembered = new Set<string>();
+      const gather = (element: Element): void => {
+        for (const statement of element.statements) {
+          const found = /^it remembers ([a-z][A-Za-z0-9]*), an? (?:boolean|number|text) /.exec(statement.line)?.[1];
+          if (found !== undefined) remembered.add(found);
+        }
+        element.children.forEach(gather);
+      };
+      gather(root);
+      const live = (line: string): string => {
+        const said = /^the text says ("(?:[^"\\]|\\.)*")$/.exec(line)?.[1];
+        if (said === undefined) return line;
+        const names = [...said.matchAll(/\{([a-z][A-Za-z0-9]*)\}/g)].map((match) => match[1]!);
+        return names.length > 0 && names.every((name) => remembered.has(name)) ? `the text shows ${said}` : line;
+      };
+      for (const statement of root.statements) emit(`        ${live(statement.line)}`, statement.span);
+      const part = (child: Element, depth: number): void => {
+        const pad = "    ".repeat(depth);
+        emit(`${pad}${child.name} {`, child.span);
+        emit(`${pad}    ${article(child.kind)}`, child.span);
+        for (const statement of child.statements) emit(`${pad}    ${live(statement.line)}`, statement.span);
+        for (const inner of child.children) part(inner, depth + 1);
+        emit(`${pad}}`, child.span);
+      };
+      for (const child of root.children) part(child, 2);
       emit("    }", span);
       emit("}", span);
       const body: ProseComponentBody = {
@@ -1954,9 +2017,14 @@ class Translator {
       definitions.push({ name, span, info: { saysBlank, blanks, body }, text: `${out.lines.join("\n")}\n`, lineSpans: out.spans });
       current = null;
     };
-    for (const line of this.#lines()) {
+    const all = this.#lines();
+    for (let at = 0; at < all.length; at += 1) {
+      const line = all[at]!;
       if (line.indent === -1) continue;
-      for (const piece of splitSentences(line.text, line.start)) {
+      // D-58: `A Counter is a card with a ___ title:` with its parts indented under it.
+      const opens = line.text.endsWith(":") && /^(?:A|An) [A-Z][A-Za-z0-9]* is /.test(line.text);
+      const text = opens ? `${line.text.slice(0, -1)}.` : line.text;
+      for (const piece of splitSentences(text, line.start)) {
         const span = this.#span(piece.start, piece.end);
         const definition = /^(?:A|An) ([A-Z][A-Za-z0-9]*) is (.+)$/.exec(piece.text);
         if (definition !== null) {
@@ -1997,6 +2065,12 @@ class Translator {
             root.children.push({ name: this.#name(child.role, null, span), kind: kind.kind, span, statements: [...defaults, { line: `the text says "{$${child.role}}"`, span }], children: [] });
           }
           current = { name, span, root, blanks, saysBlank };
+          if (opens) {
+            let end = at + 1;
+            while (end < all.length && (all[end]!.indent === -1 || all[end]!.indent > line.indent)) end += 1;
+            this.#group(all, at + 1, end, root, false);
+            at = end - 1;
+          }
           continue;
         }
         if (current === null) {
@@ -2026,6 +2100,68 @@ class Translator {
     }
     finish();
     return { definitions, diagnostics: this.#diagnostics };
+  }
+
+  /** D-58: inside a component, resolve `the details`-style references to the component's own parts. */
+  #resolveLocal(root: Element): void {
+    const named = new Map<string, Element>();
+    const visit = (element: Element): void => {
+      if (element.name !== "") named.set(element.name.toLowerCase(), element);
+      if (element.alias !== undefined && element.alias !== "" && !named.has(element.alias)) named.set(element.alias, element);
+      for (const statement of element.statements) {
+        const label = /^the label says "((?:[^"\\]|\\.)*)"$/.exec(statement.line)?.[1]?.toLowerCase();
+        if (label !== undefined && !named.has(label)) named.set(label, element);
+      }
+      element.children.forEach(visit);
+    };
+    visit(root);
+    const suffix = / (dialog|menu|panel|section|box|popup|modal|list|group|tab|field|input|text field)$/;
+    const find = (words: string): Element | undefined => {
+      const plain = words.trim().toLowerCase();
+      const bare = plain.replace(suffix, "");
+      return named.get(plain) ?? named.get(plain.replace(/\s+/g, "")) ?? named.get(camel(plain.split(/\s+/)).toLowerCase()) ?? named.get(bare)
+        ?? named.get(`${camel(plain.split(/\s+/)).toLowerCase()}1`) ?? named.get(`${camel(bare.split(/\s+/)).toLowerCase()}1`);
+    };
+    const resolveLine = (line: string, span: Span): string | null => {
+      if (!line.startsWith(REF)) return line;
+      const parts = line.split(REF).slice(1);
+      if (parts.length > 2) {
+        const actions: string[] = [];
+        for (let at = 0; at + 1 < parts.length; at += 2) {
+          const one = resolveLine(`${REF}${parts[at]}${REF}${parts[at + 1]}`, span);
+          if (one === null) return null;
+          actions.push(one.replace(/^when clicked, /, ""));
+        }
+        return `when clicked, ${actions.join(" and ")}`;
+      }
+      const [verb, words] = parts as [string, string];
+      const target = find(words);
+      if (target === undefined) {
+        this.#error("KDM3012", `nothing in this component is called "${words}"`, span, `the parts named in it: ${[...new Set([...named.keys()])].sort().join(", ")}`);
+        return null;
+      }
+      const quoted = JSON.stringify(target.name);
+      if (verb === "starts on") return `it starts on ${quoted}`;
+      if (verb.startsWith("shows when ")) return `${verb.slice("shows when ".length)}, it shows ${target.name}`;
+      if (verb.startsWith("add words to ")) {
+        const [source, ...rest] = verb.slice("add words to ".length).split(" ");
+        return `when clicked, add the words of ${quoted} to ${source}${rest.length > 0 ? ` ${rest.join(" ")}` : ""}`;
+      }
+      if (verb === "focuses" || verb === "moves focus to") return `when clicked, focus ${quoted}`;
+      if (verb === "toggles" || verb === "opens and closes" || verb === "shows and hides") return `when clicked, flip ${quoted}`;
+      if (verb === "hides" || verb === "closes") return target.kind === "dialog" ? "when clicked, close the dialog" : `when clicked, hide ${quoted}`;
+      return target.kind === "dialog" ? `when clicked, open dialog ${quoted}` : `when clicked, show ${quoted}`;
+    };
+    const walk = (element: Element): void => {
+      for (let at = element.statements.length - 1; at >= 0; at -= 1) {
+        const statement = element.statements[at]!;
+        const resolved = resolveLine(statement.line, statement.span);
+        if (resolved === null) element.statements.splice(at, 1);
+        else (statement as { line: string }).line = resolved;
+      }
+      element.children.forEach(walk);
+    };
+    walk(root);
   }
 
   /** `with the title "Fast" and the description "..."` on a component. */
@@ -2279,6 +2415,8 @@ export function rephrase(sentence: string): string[] | null {
     const kept = m[5] === undefined ? "" : `, kept ${m[5]}`;
     return [`it remembers ${m[1]}, a ${type} that starts as ${m[3]}${kept}`];
   }
+  // D-58: the text is in 2 columns
+  if ((m = /^the text is (?:set )?in (\d) columns$/.exec(s)) !== null) return [`the text flows in ${m[1]} columns`];
   // It takes an email address. / It accepts a phone number.
   if ((m = /^it (?:takes|accepts|asks for|is for) (?:an? )?(email address(?:es)?|emails?|phone numbers?|telephone numbers?|dates?|web address(?:es)?|urls?|links?|colou?rs?|files?)$/.exec(s)) !== null) {
     const what = m[1]!.replace(/^colou?rs?$/, "colors").replace(/^(?:telephone|phone) numbers?$/, "phone numbers").replace(/^(?:emails?|email address(?:es)?)$/, "email addresses")
@@ -2321,8 +2459,8 @@ export function rephrase(sentence: string): string[] | null {
     if (inner !== null) return inner.map((line) => `on ${m![1]}, ${line}`);
   }
   // In dark mode, ... / When printed, ...: the same rewrites inside the scope.
-  if ((m = /^(in dark mode|when printed), (.+)$/.exec(s)) !== null) {
-    const inner = rephrase(m[2]!) ?? (/^it has an? .+ background$/.test(m[2]!) ? [m[2]!.replace(/^it /, "")] : null);
+  if ((m = /^(in dark mode|when printed|in high contrast mode), (.+)$/.exec(s)) !== null) {
+    const inner = rephrase(m[2]!) ?? (/^it has /.test(m[2]!) ? [m[2]!.replace(/^it /, "")] : null);
     if (inner !== null) return inner.map((line) => `${m![1]}, ${line}`);
   }
   // when hovered, it gets bigger / grows / shrinks; its background turns black

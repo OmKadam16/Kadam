@@ -1,0 +1,17 @@
+# Two counters count on their own; disclosures open their own details; the menu opens and closes.
+click counter1-button1
+click counter1-button1
+click counter2-button1
+expect counter1-text1 says "2 clicks"
+expect counter2-text1 says "1 clicks"
+click disclosure1-button1
+expect disclosure1-details1 shown
+expect disclosure2-details1 hidden
+expect "Profile" hidden
+click "Account"
+expect "Profile" shown
+press Escape
+expect "Profile" hidden
+expect no problems
+width 390
+expect no problems

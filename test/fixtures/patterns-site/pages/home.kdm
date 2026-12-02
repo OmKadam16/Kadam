@@ -1,0 +1,31 @@
+kadam 0.4
+
+The page is called "Patterns".
+
+Nav bar:
+    Text says "Patterns".
+    Account, a dropdown:
+        A link says "Profile". It goes to "/profile".
+        A link says "Sign out". It goes to "/signout".
+
+Main section:
+    It has 32px padding.
+    A big heading says "Patterns".
+    A heading says "Counters".
+    Side by side:
+        A Counter with the title "Apples".
+        A Counter with the title "Pears".
+    A Disclosure with the title "One".
+    A Disclosure with the title "Two".
+    Photos, a carousel:
+        A card:
+            Text says "Slide one".
+        A card:
+            Text says "Slide two".
+        A card:
+            Text says "Slide three".
+    Text says "Words spaced and hyphenated for long words". The words are spaced by 2px. Long words break with hyphens.
+    A card:
+        Its changes ease out.
+        In high contrast mode, it has a 2px black border.
+        Text says "Card".

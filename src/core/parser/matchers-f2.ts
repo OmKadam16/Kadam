@@ -393,6 +393,8 @@ export function matchGrid(tokens: readonly Token[]): Body {
 // it spans 2 columns | it spans all columns
 export function matchColumnSpan(tokens: readonly Token[]): Body {
   if (!isKeyword(tokens[0], "it") || !isAnyWord(tokens[1], "spans")) return null;
+  // D-58: `it spans 2 rows` is a row span.
+  if (tokens.length === 4 && isAnyWord(tokens[3], "rows")) return null;
   const span = spanFromTokens(tokens);
   const hint = "for example: it spans 2 columns, or it spans all columns";
   if (tokens.length === 4 && isAnyWord(tokens[2], "all") && isAnyWord(tokens[3], "columns")) {

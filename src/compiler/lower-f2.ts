@@ -348,6 +348,7 @@ function describeScope(statement: ScopedStatement): { query: string; order: numb
   if (scope.kind === "dark") return { query: "@media (prefers-color-scheme: dark)", order: 5_000_000 };
   // D-52: print styles come after everything else.
   if (scope.kind === "print") return { query: "@media print", order: 6_000_000 };
+  if (scope.kind === "contrast") return { query: "@media (prefers-contrast: more)", order: 6_000_001 };
   // A state style is an attribute selector, not an at-rule; the runtime sets the attribute.
   if (scope.kind === "state") return { query: `[${stateAttribute(scope)}]`, order: 4_000_000 };
   const width = px(scope.width);

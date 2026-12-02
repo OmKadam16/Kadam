@@ -168,7 +168,7 @@ function splitAnd(tokens: readonly Token[]): Token[][] {
   return parts;
 }
 
-const EFFECT_VERBS: ReadonlySet<string> = new Set(["show", "hide", "flip", "open", "close", "focus", "set", "add", "subtract", "reload", "call", "tell", "send", "put", "patch", "delete", "remove", "clear"]);
+const EFFECT_VERBS: ReadonlySet<string> = new Set(["show", "hide", "flip", "open", "close", "focus", "set", "add", "subtract", "reload", "call", "tell", "send", "put", "patch", "delete", "remove", "clear", "scroll"]);
 
 /** The click effects added in step 2. `matchClick` (0.1) steps aside for them. */
 export function isEffectList(rest: readonly Token[]): boolean {
@@ -213,6 +213,13 @@ function readEffect(tokens: readonly Token[]): Effect | string {
     const source = tokens[1];
     if (tokens.length === 2 && source !== undefined && isWordToken(source) && STATE_NAME.test(source.text)) return { type: "list-clear", source: source.text, span: spanFromTokens(tokens) };
     return "write: clear todos";
+  }
+  // D-58: scroll "photos1" forward | back
+  if (verb === "scroll") {
+    const target = tokens.length === 3 ? readTarget([tokens[1]!]) : null;
+    const way = tokens[2]?.text.toLowerCase();
+    if (target === null || target.name === null || (way !== "forward" && way !== "back")) return 'write: scroll "photos1" forward, or scroll "photos1" back';
+    return { type: "scroll", target, forward: way === "forward", span: spanFromTokens(tokens) };
   }
   // D-56: show the message "Saved"
   if (verb === "show" && isKeyword(tokens[1], "the") && isAnyWord(tokens[2], "message")) {

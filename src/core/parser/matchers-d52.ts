@@ -164,3 +164,88 @@ export function matchChangeTime(tokens: readonly Token[]): Body {
   if (time?.kind !== "duration" || tokens.length !== (lower(tokens[0]) === "its" ? 4 : 3)) return fail("its changes take a time", tokens, "for example: its changes take 300ms");
   return rule(tokens, "transition-duration", "any", [["--kdm-change-time", time.text]]);
 }
+
+// D-58 part C: the rest of CSS, one sentence each.
+const EASINGS: Readonly<Record<string, string>> = {
+  "ease in": "ease-in", "ease out": "ease-out", "ease in and out": "ease-in-out", "are linear": "linear",
+  "are springy": "cubic-bezier(0.34, 1.56, 0.64, 1)", "ease out quickly": "cubic-bezier(0.16, 1, 0.3, 1)", "are smooth": "cubic-bezier(0.65, 0, 0.35, 1)",
+};
+function colorList(tokens: readonly Token[]): string[] | null {
+  const colors: string[] = [];
+  for (const token of tokens) {
+    if (token.kind === "comma" || lower(token) === "and") continue;
+    const color = colorText(token);
+    if (color === null) return null;
+    colors.push(color);
+  }
+  return colors.length >= 2 ? colors : null;
+}
+export function matchMoreRule(tokens: readonly Token[]): Body {
+  const all = phrase(tokens);
+  let m: RegExpExecArray | null;
+  // its changes ease out | are springy | ...
+  if ((m = /^its changes (ease in and out|ease in|ease out quickly|ease out|are linear|are springy|are smooth)$/.exec(all)) !== null) {
+    return rule(tokens, "transition-timing-function", "any", [["transition-timing-function", EASINGS[m[1]!]!]]);
+  }
+  // D-58 layout: it spans 2 rows | it comes first | it comes last | its rows are 200px tall
+  if ((m = /^it spans (\d) rows$/.exec(all)) !== null) return rule(tokens, "grid-row", "any", [["grid-row", `span ${m[1]}`]]);
+  if (all === "it comes first") return rule(tokens, "order", "any", [["order", "-1"]]);
+  if (all === "it comes last") return rule(tokens, "order", "any", [["order", "999"]]);
+  if (phrase(tokens.slice(0, 3)) === "its rows are" && lower(tokens[4]) === "tall" && tokens.length === 5) {
+    const size = lengthText(tokens[3]);
+    if (size !== null) return rule(tokens, "grid-auto-rows", "any", [["grid-auto-rows", size]]);
+  }
+  // D-58 patterns: a menu that drops down under its button, and the box it drops from
+  if (all === "it drops down") return rule(tokens, "drop-down", "any", [["position", "absolute"], ["top", "calc(100% + 4px)"], ["left", "0"], ["z-index", "50"], ["min-width", "12rem"]]);
+  if (all === "it holds a dropdown") return rule(tokens, "drop-holder", "any", [["position", "relative"]]);
+  // a carousel's slides: each child takes most of the width and stays its size
+  if ((m = /^each slide is (\d+)% wide$/.exec(all)) !== null) return rule(tokens, "slide-width", "any", [["--kdm-slide", `${m[1]}%`]]);
+  // the words are spaced by 4px
+  if (phrase(tokens.slice(0, 5)) === "the words are spaced by") {
+    const size = lengthText(tokens[5]);
+    if (size === null || tokens.length !== 6) return fail("the words are spaced by a length", tokens, "for example: the words are spaced by 4px");
+    return rule(tokens, "word-spacing", "text", [["word-spacing", size]]);
+  }
+  if (all === "long words break with hyphens" || all === "the words break with hyphens") return rule(tokens, "hyphens", "text", [["hyphens", "auto"]]);
+  // the text flows in 2 columns
+  if (phrase(tokens.slice(0, 4)) === "the text flows in" && lower(tokens[5]) === "columns") {
+    const count = Number(tokens[4]?.text);
+    if (!Number.isInteger(count) || count < 2 || count > 6 || tokens.length !== 6) return fail("the text flows in 2 to 6 columns", tokens, "for example: the text flows in 2 columns");
+    return rule(tokens, "columns", "any", [["columns", String(count)], ["column-gap", "32px"]]);
+  }
+  // the underline is red | the underline is 2px thick
+  if (phrase(tokens.slice(0, 3)) === "the underline is") {
+    if (tokens.length === 5 && lower(tokens[4]) === "thick") {
+      const size = lengthText(tokens[3]);
+      if (size !== null) return rule(tokens, "text-decoration-thickness", "text", [["text-decoration-thickness", size], ["text-underline-offset", "0.2em"]]);
+    }
+    const color = tokens.length === 4 ? colorText(tokens[3]) : null;
+    if (color !== null) return rule(tokens, "text-decoration-color", "text", [["text-decoration-color", color]]);
+    return fail("the underline is a colour, or a length thick", tokens, "for example: the underline is #2563EB, or the underline is 2px thick");
+  }
+  if (all === "it cannot be selected" || all === "its text cannot be selected") return rule(tokens, "user-select", "any", [["user-select", "none"]]);
+  if (all === "it ignores the mouse" || all === "it ignores the cursor" || all === "clicks go through it") return rule(tokens, "pointer-events", "any", [["pointer-events", "none"]]);
+  // the caret is red | the scrollbar is gray
+  if (phrase(tokens.slice(0, 3)) === "the caret is" && tokens.length === 4) {
+    const color = colorText(tokens[3]);
+    if (color !== null) return rule(tokens, "caret-color", "field", [["caret-color", color]]);
+  }
+  if (phrase(tokens.slice(0, 3)) === "the scrollbar is" && tokens.length === 4) {
+    const color = colorText(tokens[3]);
+    if (color !== null) return rule(tokens, "scrollbar-color", "any", [["scrollbar-color", `${color} transparent`]]);
+  }
+  // it has a drop shadow (follows the shape of a cut-out picture)
+  if (all === "it has a drop shadow" || all === "it has a soft drop shadow") return rule(tokens, "drop-shadow", "any", [["filter", "drop-shadow(0 6px 14px rgb(0 0 0 / 0.25))"]]);
+  // it has 800px perspective
+  if (lower(tokens[0]) === "it" && lower(tokens[1]) === "has" && lower(tokens[3]) === "perspective" && tokens.length === 4) {
+    const size = lengthText(tokens[2]);
+    if (size !== null) return rule(tokens, "perspective", "any", [["perspective", size]]);
+  }
+  // the background is a conic gradient of red, yellow and blue
+  if (phrase(tokens.slice(0, 7)) === "the background is a conic gradient of") {
+    const colors = colorList(tokens.slice(7));
+    if (colors === null) return fail("a conic gradient lists two or more colours", tokens, "for example: the background is a conic gradient of red, yellow and blue");
+    return rule(tokens, "background-image", "any", [["background-image", `conic-gradient(${colors.join(", ")})`]]);
+  }
+  return null;
+}

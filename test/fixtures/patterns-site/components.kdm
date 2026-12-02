@@ -1,0 +1,12 @@
+kadam 0.4
+
+A Counter is a card with a ___ title:
+    It remembers count, a number that starts as 0.
+    Text says "{count} clicks".
+    A button says "Add one". When clicked, add 1 to count.
+
+A Disclosure is a card with a ___ title:
+    A button says "Show more". When clicked, it shows and hides the details.
+    Details:
+        It starts hidden.
+        Text says "More words here".

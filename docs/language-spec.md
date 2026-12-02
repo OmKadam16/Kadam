@@ -3034,6 +3034,50 @@ same (for example `app.get("/products/:id", ...)` sending that file). In its
 load address, `{id}` is the page's own `:id`. A backend may answer one record
 as an object. `It goes to "/products/7".` links to a path on the site.
 
+### 17.3g Components with parts, patterns and more CSS (D-58 parts B and C)
+
+**Components with parts.** In `components.kdm`, a definition that ends with a
+colon takes the lines indented under it as its parts, read like a page
+section:
+
+```kdm
+A Counter is a card with a ___ title:
+    It remembers count, a number that starts as 0.
+    Text says "{count} clicks".
+    A button says "Add one". When clicked, add 1 to count.
+```
+
+Each use keeps its own remembered values, and a part named in each copy
+(`it shows and hides the details`) means the one in the same copy: a name
+used more than once on a page resolves to the nearest one around the sentence.
+
+**Patterns.**
+
+- `Photos, a carousel:` puts the lines under it in a row of slides (80% wide,
+  snapping into place) with Previous and Next buttons.
+  `scroll "photosSlides1" forward` is the step behind them.
+- `Account, a dropdown:` makes a button that says "Account" and a menu of the
+  lines under it, opening just below the button; the button flips it, Escape
+  closes it, and the button says whether it is open.
+
+**More CSS.**
+
+- *Motion:* `Its changes ease in`, `ease out`, `ease in and out`, `ease out
+  quickly`, `are springy`, `are smooth`, `are linear`. `It shakes forever.` and
+  `It wiggles forever.` join spin, pulse, bounce and float.
+- *Text:* `The words are spaced by 4px.`, `Long words break with hyphens.`,
+  `The text is in 2 columns.`, `The underline is #2563EB.`, `The underline is
+  2px thick.`
+- *Interaction:* `It cannot be selected.`, `It ignores the mouse.`, `The caret
+  is #2563EB.` (a field), `The scrollbar is gray.`
+- *Looks:* `It has a drop shadow.` (follows a cut-out picture's shape), `It has
+  800px perspective.`, `The background is a conic gradient of red, yellow and
+  blue.`
+- *Layout:* `It spans 2 rows.`, `It comes first.`, `It comes last.`, `Its rows
+  are 200px tall.`, and for menus `It holds a dropdown.` and `It drops down.`
+- *Contrast:* `In high contrast mode, it has a 2px black border.` (`@media
+  (prefers-contrast: more)`).
+
 ### 17.4 Effects
 
 Each is one sentence, works in the block form too (lower case, no full stop),

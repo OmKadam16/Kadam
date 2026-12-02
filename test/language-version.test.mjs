@@ -74,7 +74,7 @@ test("every 0.1 template stays 0.1; only frontend-track templates are 0.3", () =
     "cursor", "cursor-effect", "custom-font", "custom-shadow", "data-load", "data-shape", "data-state", "document-source", "effect", "embed",
     "external", "f1-field-type", "f1-state", "f4-click", "field-binding", "field-error", "flex-rule", "fluid-text", "form-action", "form-state",
     "generative-background", "gradient-angle", "gradient-stops", "grain", "grid", "heading-font", "highlight", "hover-effect", "image-fit", "image-focus",
-    "key-event", "lightbox", "line-clamp", "list-marker", "loading", "loop", "masonry", "media-source", "named-icon", "no-speech", "options", "outline",
+    "key-event", "lightbox", "line-clamp", "list-marker", "loading", "loop", "masonry", "media-source", "more-rule", "named-icon", "no-speech", "options", "outline",
     "overflow", "overlay", "page-metadata", "page-motion", "pattern", "percent-size", "placeholder-color", "position", "poster", "press-effect", "progress-value", "property", "quote-source", "range",
     "raw-css", "remember", "scroll-effect", "scroll-entrance", "scroll-motion", "self-center", "shape", "size-limit", "smooth-scroll", "snap", "stagger",
     "starts-hidden", "starts-open", "state", "sticky", "styled-border", "stylesheet-class", "submit", "summary", "tab-start", "tab-style", "text-binding",

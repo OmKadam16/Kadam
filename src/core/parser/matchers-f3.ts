@@ -573,7 +573,10 @@ export function matchScrollEntrance(tokens: readonly Token[]): Body {
   });
 }
 
-const LOOPS: Readonly<Record<string, "spin" | "pulse" | "bounce" | "float" | "zoom">> = {
+const LOOPS: Readonly<Record<string, "spin" | "pulse" | "bounce" | "float" | "zoom" | "shake" | "wiggle">> = {
+  // D-58
+  shakes: "shake",
+  wiggles: "wiggle",
   spins: "spin",
   pulses: "pulse",
   bounces: "bounce",

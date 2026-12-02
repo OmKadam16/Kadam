@@ -140,6 +140,11 @@
     "examples": "has a 2px dashed red border   ·   has a 1px #E5E5E5 border on the bottom   ·   has a dotted blue border on the left and right"
   },
   {
+    "name": "Easing, word spacing, hyphens, columns, underline, selection, caret, scrollbar, drop shadow, perspective, conic gradients (D-58)",
+    "version": "0.3",
+    "examples": "its changes ease out   ·   it drops down   ·   it holds a dropdown"
+  },
+  {
     "name": "Effects on a timer (D-58)",
     "version": "0.3",
     "examples": "every 30 seconds, reload products   ·   after 3 seconds, hide \"banner\""

@@ -33,31 +33,31 @@ but an escape hatch is not coverage.
 | address | **No** | contact details |
 | tooltip | Yes | D-52: on a button or link |
 | breadcrumbs, phone menu | Yes | `Breadcrumbs`; `On phones, its links fold into a menu.` |
-| tabs, carousel | **No** | Tabs need state inside components |
+| tabs, carousel, dropdown menu | Yes | D-55 tabs; D-58 `Photos, a carousel:` and `Account, a dropdown:`; components keep their own state |
 
 ## CSS
 
 | Area | Kadam | Missing |
 | --- | --- | --- |
 | Box: width, height, min/max, padding, margin, aspect-ratio | Yes | |
-| Flexbox: direction, gap, wrap, justify, align, grow, shrink | Yes | per-child `align-self` (only "sits at the end"), `order` |
-| Grid: columns, auto-fit, span, masonry | Partly | rows, `grid-template-areas`, row span, dense |
+| Flexbox: direction, gap, wrap, justify, align, grow, shrink, order | Yes | per-child `align-self` (only "sits at the end") |
+| Grid: columns, auto-fit, span, row span, row height, masonry | Partly | `grid-template-areas`, dense |
 | Position: sticky, fixed corners, layer (z-index) | Partly | absolute inside a parent at an offset |
 | Overflow, scroll snap, smooth scrolling | Yes | `scroll-margin` |
-| Colour, background colour, gradients (linear, radial, angle, stops) | Yes | conic gradients, background position/repeat/size in px |
+| Colour, background colour, gradients (linear, radial, conic, angle, stops) | Yes | background position/repeat/size in px |
 | Background images, cover/contain | Yes | `background-attachment: fixed`, several images |
 | Borders: width, style, colour, sides, radius per corner, outline | Yes | `outline-offset`, `border-image` |
-| Shadows: box, inner, custom, text | Yes | `drop-shadow()` filter |
+| Shadows: box, inner, custom, text, drop shadow | Yes | |
 | Filters: blur, grayscale, sepia, brightness, contrast, saturation, invert, hue, backdrop | Yes | |
-| Transforms: rotate, scale, move, skew, flip, origin | Yes | 3D perspective |
-| Transitions and animation | Partly | `Its changes take 300ms`; no custom easing or keyframes |
+| Transforms: rotate, scale, move, skew, flip, origin, perspective | Yes | |
+| Transitions and animation | Yes | D-58: easing words; spin, pulse, bounce, float, shake, wiggle. Not author-written keyframes |
 | Typography: size, weight, style, colour, align, line height, letter spacing, case, decoration, fluid size, line clamp | Yes | |
-| Typography, more | Partly | D-52: indent, no wrap, balanced and neat wrapping, small caps, tabular numbers, text shadow. Not yet: word spacing, hyphens, multi-column text, decoration colour and thickness |
+| Typography, more | Partly | D-52: indent, no wrap, balanced and neat wrapping, small caps, tabular numbers, text shadow. D-58: word spacing, hyphens, text in columns, underline colour and thickness |
 | Lists | Yes | D-52: bullets and number styles |
-| Interaction | Partly | D-52: cursor, accent and selection colours, placeholder colour. Not yet: `user-select`, `pointer-events`, `caret-color`, scrollbar colour |
+| Interaction | Partly | D-52: cursor, accent and selection colours, placeholder colour. D-58: `user-select`, `pointer-events`, caret and scrollbar colours |
 | Blend modes | Partly | D-52: `mix-blend-mode`; not `background-blend-mode` |
 | Responsive | Yes | phones/tablets/desktops, custom breakpoints, container queries | 
-| Media features | Partly | dark mode, reduced motion, print (`When printed, ...`); no `prefers-contrast` |
+| Media features | Yes | dark mode, reduced motion, print (`When printed, ...`), high contrast (`In high contrast mode, ...`) |
 | Fonts | Yes | D-51: 150 built in, 2,100 in the catalog, project files |
 | Variables | Yes | theme colours (D-38) |
 

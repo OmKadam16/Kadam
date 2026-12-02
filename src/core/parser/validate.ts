@@ -365,6 +365,7 @@ function scopeKey(statement: ResponsiveStatement | ScopedStatement): string {
   const scope = statement.scope;
   if (scope.kind === "dark") return "dark mode";
   if (scope.kind === "print") return "print";
+  if (scope.kind === "contrast") return "high contrast";
   if (scope.kind === "state") return `when ${scope.state.name}${scope.state.owner === null ? "" : ` of ${scope.state.owner}`} is ${JSON.stringify(scope.value.value)}`;
   return scope.kind === "breakpoint"
     ? `${scope.name} screens`
