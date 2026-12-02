@@ -59,3 +59,28 @@ export async function runChecks(session: DriveSession, checks: readonly CheckFil
   if (failures === 0) return { failed: false, lines: [`kadam test: ${files}, ${expected}, all passed`] };
   return { failed: true, lines: [...lines, `kadam test: ${failures} of ${files} failed`] };
 }
+
+/**
+ * D-56: checks/api.json, canned answers from a stand-in backend while driving
+ * and testing: { "GET /api/products": [ ... ], "POST /api/orders": { "status": 201, "body": {} } }.
+ * A value with a numeric "status" is the status and body; anything else is a 200 body.
+ */
+export function readCannedApi(projectRoot: string): Map<string, { status: number; body: unknown }> {
+  const path = join(projectRoot, "checks", "api.json");
+  const answers = new Map<string, { status: number; body: unknown }>();
+  if (!existsSync(path)) return answers;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return answers;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return answers;
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    const match = /^(GET|POST|PUT|PATCH|DELETE) (\/\S*)$/.exec(key);
+    if (match === null) continue;
+    const full = typeof value === "object" && value !== null && !Array.isArray(value) && typeof (value as { status?: unknown }).status === "number";
+    answers.set(`${match[1]} ${match[2]}`, full ? { status: (value as { status: number }).status, body: (value as { body?: unknown }).body ?? null } : { status: 200, body: value });
+  }
+  return answers;
+}

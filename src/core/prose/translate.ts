@@ -112,6 +112,11 @@ const KIND_NOUNS: readonly (readonly [string, string, string])[] = [
   ["list item", "list item", "item"],
   ["code block", "code block", "code"],
   ["text field", "text field", "field"],
+  ["text input", "text field", "field"],
+  ["text box", "text field", "field"],
+  ["input box", "text field", "field"],
+  ["search box", "text field", "field"],
+  ["search field", "text field", "field"],
   ["text area", "text area", "textArea"],
   ["input field", "text field", "field"],
   ["heading", "section heading", "heading"],
@@ -444,6 +449,10 @@ class Translator {
   readonly #made: MadeComponent[] = [];
   /** Sentences about a thing named elsewhere: `The menu starts hidden.` */
   readonly #later: { target: string; line: string; span: Span }[] = [];
+  /** D-56: notes written inside a For each, for the list's owner. */
+  readonly #listNotes: { source: string; line: string; span: Span }[] = [];
+  /** D-56: `Only where ...` lines written outside the For each they shape. */
+  readonly #looseShaping: { item: string; line: string; span: Span }[] = [];
 
   constructor(source: SourceFile, options: ProseOptions) {
     this.#source = source;
@@ -598,6 +607,28 @@ class Translator {
       if (element.statements.some((statement) => statement.line.startsWith("the text shows "))) {
         for (let at = element.statements.length - 1; at >= 0; at -= 1) if (element.statements[at]!.line.startsWith("the text says ")) element.statements.splice(at, 1);
       }
+      // Two of the same sentence on one thing say it once (`An email input` and `It accepts email addresses.`).
+      const seenLines = new Set<string>();
+      for (let at = 0; at < element.statements.length; at += 1) {
+        const line = element.statements[at]!.line;
+        if (line.startsWith(REF)) continue;
+        if (seenLines.has(line)) element.statements.splice((at -= 1) + 1, 1);
+        else seenLines.add(line);
+      }
+      // `A note says "..."`: a box with that text in it.
+      if (element.kind === "container" && element.component === undefined) {
+        const at = element.statements.findIndex((statement) => /^the text says "/.test(statement.line));
+        if (at !== -1) {
+          const [said] = element.statements.splice(at, 1);
+          element.children.unshift({ name: this.#name("text", null, said!.span), kind: "paragraph", span: said!.span, statements: [said!], children: [] });
+        }
+      }
+      // A list that holds a For each is a box of what it repeats.
+      if ((element.kind === "list" || element.kind === "numbered list") && element.children.some((child) => child.kind !== "list item")
+        && element.children.every((child) => child.kind === "list item" || child.component?.includes(" for each ") === true || child.kind === "container")
+        && element.children.some((child) => child.component?.includes(" for each ") === true)) {
+        element.kind = "container";
+      }
       if ((element.kind === "list" || element.kind === "numbered list") && element.children.some((child) => child.kind !== "list item")) {
         const header = this.#source.text.slice(element.span.start.offset, element.span.end.offset);
         const fixed = header.replace(/\b(numbered )?list\b/i, (word) => (word[0] === "L" || word[0] === "N" ? "Panel" : "panel"));
@@ -607,6 +638,41 @@ class Translator {
       }
     };
     root.children.forEach(shape);
+    // `When there are none, it shows ...` written after some other thing (often the note itself)
+    // is about a list: it goes to the nearest element around it that loads or remembers one.
+    const ownsList = (element: Element): boolean => element.statements.some((statement) => /^it loads [a-z][A-Za-z0-9]* from |^it remembers [a-z][A-Za-z0-9]*, a list /.test(statement.line));
+    const isListNote = (line: string): boolean => /^(?:while loading|when there are none|when loading fails), it shows /.test(line) || new RegExp(`^${REF}shows when (?:while loading|when there are none|when loading fails)${REF}`).test(line);
+    const moveNotes = (element: Element, around: readonly Element[]): void => {
+      if (!ownsList(element)) {
+        const owner = [...around].reverse().find(ownsList);
+        if (owner !== undefined) {
+          for (let at = element.statements.length - 1; at >= 0; at -= 1) {
+            if (isListNote(element.statements[at]!.line)) owner.statements.push(...element.statements.splice(at, 1));
+          }
+        }
+      }
+      for (const child of element.children) moveNotes(child, [...around, element]);
+    };
+    moveNotes(root, []);
+    // Lines that shape a list, written outside its For each, go to the list that shows that item.
+    for (const loose of this.#looseShaping) {
+      const lists = this.#made.filter((made) => made.item === loose.item);
+      if (lists.length === 1) lists[0]!.instance.statements.push({ line: loose.line, span: loose.span });
+      else this.#error("KDM3012", lists.length === 0 ? `no For each on this page shows each ${loose.item}` : `${lists.length} lists show each ${loose.item}, so this line does not say which`, loose.span,
+        `put it on its own line inside the list: For each ${loose.item} in ...: then, indented under it, this line`);
+    }
+    // Notes written inside a For each go to what remembers or loads its list.
+    for (const note of this.#listNotes) {
+      let owner: Element | undefined;
+      const look = (element: Element): void => {
+        if (owner !== undefined) return;
+        if (element.statements.some((statement) => statement.line.startsWith(`it loads ${note.source} from `) || statement.line.startsWith(`it remembers ${note.source}, a list `))) owner = element;
+        element.children.forEach(look);
+      };
+      look(root);
+      if (owner === undefined) this.#error("KDM3012", `nothing on this page remembers or loads ${note.source}`, note.span, `the note goes with the list: put it next to It loads ${note.source} from "..." or It remembers ${note.source}, a list ...`);
+      else owner.statements.push({ line: note.line, span: note.span });
+    }
     for (const later of this.#later) {
       const target = find(later.target);
       if (target === undefined) this.#error("KDM3012", `nothing on this page is called "${later.target}"`, later.span, "name it first, for example with a header such as Menu:");
@@ -1111,6 +1177,18 @@ class Translator {
       listShaping.push({ line: shaping, span });
       return {};
     }
+    // `Only where the title of todo contains query.` above `For each todo in todos:`: it names
+    // the item, so it can only shape the list that shows each todo.
+    if (shaping !== null && /^only where the [a-z][A-Za-z0-9]* of [a-z][A-Za-z0-9]* /.test(shaping)) {
+      this.#looseShaping.push({ item: /^only where the [a-z][A-Za-z0-9]* of ([a-z][A-Za-z0-9]*) /.exec(shaping)![1]!, line: shaping, span });
+      return {};
+    }
+    // `When there are none, it shows the empty note.` inside `For each todo in todos:` is about todos.
+    const listNote = parent.repeat === undefined ? null : /^(while loading|when there are none|when loading fails), it shows (?:the )?([a-zA-Z][a-zA-Z0-9 ]*)$/.exec(lowerFirstWords(piece.text.replace(/\.$/, ""), words(piece.text.replace(/\.$/, ""), piece.start)).replace(/ ,/g, ","));
+    if (listNote !== null) {
+      this.#listNotes.push({ source: parent.repeat!.source, line: `${REF}shows when ${listNote[1]}${REF}${listNote[2]}`, span });
+      return {};
+    }
     // Other ways to say an effect or a hover become the canonical sentence first.
     piece = normalizedPiece(piece);
     const list = words(piece.text, piece.start);
@@ -1345,6 +1423,15 @@ class Translator {
       const name = tokens[calledAt + 1];
       if (name === undefined || !/^[a-z][A-Za-z0-9]*$/.test(name.text)) {
         this.#error("KDM2004", "a name after called is one word that starts with a small letter", name === undefined ? span : this.#span(name.start, name.end), "for example: called download");
+        return null;
+      }
+      // `called thanks note says ...`: a name is one word; the fix joins them (thanksNote).
+      const after = tokens[calledAt + 2];
+      if (after !== undefined && !after.quoted && /^[a-z]+$/.test(after.lower) && !knownDescribing(after.lower) && !["says", "shows", "that", "saying", "with", "without", "labelled", "labeled", "and", "on", "in", "at", "for", "which", "who", "but"].includes(after.lower) && findKind([after]) !== null) {
+        const joined = `${name.text}${capitalize(after.text)}`;
+        const sentence = this.#source.text.slice(span.start.offset, span.end.offset);
+        const fixed = sentence.replace(`called ${name.text} ${after.text}`, `called ${joined}`);
+        this.#error("KDM2004", `a name after called is one word: ${joined}`, this.#span(name.start, after.end), `write: called ${joined}`, fixed === sentence ? [] : [{ label: fixed, span, text: fixed }]);
         return null;
       }
       explicit = name.text;
@@ -1704,6 +1791,8 @@ class Translator {
       add("it sits at the end");
       this.#rightOf.add(parent);
     }
+    // D-56: a search box is a text field for search terms.
+    if ((found.noun === "search box" || found.noun === "search field") && !statements.some((statement) => statement.line === "it accepts search terms")) add("it accepts search terms");
     const base = found.base === "logo" && descriptionWords.length > 0 ? "logo" : found.base;
     return { name: this.#name(base, explicit, span), kind, span, statements, children: [] };
   }

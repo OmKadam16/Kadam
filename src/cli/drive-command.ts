@@ -6,7 +6,7 @@ import { compileText } from "../compiler/compile.js";
 import { compileProject } from "../compiler/project.js";
 import { findChrome } from "../drive/chrome.js";
 import { DriveSession } from "../drive/session.js";
-import { FAILED } from "../drive/checks.js";
+import { FAILED, readCannedApi } from "../drive/checks.js";
 
 /**
  * D-53: `kadam drive [path] [--width 390] [--do "open /; click download; check"]`
@@ -49,6 +49,7 @@ export async function runDriveCommand(args: readonly string[]): Promise<number> 
   const session = new DriveSession(pages, result.files, tmpdir());
   try {
     await session.start(chrome);
+    if (!single) session.answers(readCannedApi(target));
     if (option("--width") !== undefined) for (const line of await session.run(`width ${option("--width")}`)) console.log(line);
     // A first command that is not `open` starts on the home page.
     const home = pages.some((page) => page.route === "/") ? "/" : pages[0]?.route ?? "/";

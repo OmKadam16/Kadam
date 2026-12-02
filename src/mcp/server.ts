@@ -25,7 +25,7 @@ import type { Diagnostic } from "../core/diagnostics/diagnostic.js";
 import { AGENT_TOPICS, agentReference, agentTopic } from "../cli/agent-reference.js";
 import { findChrome } from "../drive/chrome.js";
 import { DriveSession } from "../drive/session.js";
-import { FAILED, readChecks, runChecks } from "../drive/checks.js";
+import { FAILED, readCannedApi, readChecks, runChecks } from "../drive/checks.js";
 import { KADAM_VERSION } from "../version.js";
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -195,6 +195,7 @@ export class KadamMcpServer {
       if (chrome === null) return "no Chrome, Chromium, Edge or Brave found; install one or set KADAM_CHROME to its path";
       this.#session = new DriveSession(result.pages, result.files, tmpdir());
       await this.#session.start(chrome);
+      this.#session.answers(readCannedApi(target));
       this.#sessionTarget = target;
       this.#fingerprint = fingerprint;
     } else if (fingerprint !== this.#fingerprint) {

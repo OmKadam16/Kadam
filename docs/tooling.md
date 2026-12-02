@@ -178,6 +178,19 @@ checks/shop.check:4: expect veg1 hidden
 kadam test: 1 of 2 checks failed
 ```
 
+A project's `checks/api.json` is a stand-in backend for drive and checks,
+so a page that loads or sends can be tried without running one:
+
+```json
+{
+  "GET /api/products": [{ "name": "Apples", "price": 3 }],
+  "POST /api/orders": { "status": 201, "body": { "ok": true } }
+}
+```
+
+A value with a numeric `status` gives the status and the body; anything else
+is a 200 answer with that body.
+
 Write targets by their words (`click "Checkout"`) or by `called` names: those
 stay the same when an edit renumbers `button5`. `examples/showcase/pantry/checks`
 has two examples.

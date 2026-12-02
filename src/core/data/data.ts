@@ -355,7 +355,18 @@ export function expandData(page: PageNode, data: ReadonlyMap<string, DataSet | n
     return ok ? instances : [];
   };
 
-  return { ...page, elements: expandList(page.elements, new Map()) };
+  // D-56: a list is shown by name anywhere on its page, not only inside the element that has it.
+  const everywhere = new Map<string, Loaded>();
+  const gather = (list: readonly ElementNode[]): void => {
+    for (const element of list) {
+      const load = element.statements.find((statement): statement is Extract<StatementNode, { type: "data-load" }> => statement.type === "data-load");
+      if (load !== undefined) everywhere.set(load.name, { element, shape: element.statements.find((statement): statement is Extract<StatementNode, { type: "data-shape" }> => statement.type === "data-shape") ?? null });
+      for (const statement of element.statements) if (statement.type === "list-state") everywhere.set(statement.name, { element, shape: statement.shape });
+      gather(element.children);
+    }
+  };
+  gather(page.elements);
+  return { ...page, elements: expandList(page.elements, everywhere) };
 }
 
 export function usesData(elements: readonly ElementNode[]): boolean {

@@ -89,6 +89,7 @@ window.__kdm = {
   find(words) {
     const want = words.replace(/\s+/g, " ").trim().toLowerCase();
     const found = [];
+    const contains = [];
     for (const node of document.querySelectorAll("[data-kdm-id], [data-kdm-of]")) {
       const handle = window.__kdm.own(node);
       if (!handle || found.some((item) => item.handle === handle)) continue;
@@ -98,11 +99,15 @@ window.__kdm = {
         : node.getAttribute("role") === "tabpanel" ? document.getElementById(node.getAttribute("aria-labelledby")) : null;
       const own = summary ? summary.textContent
         : label && node.querySelector(":scope > input, :scope > select, :scope > textarea, :scope > label > input") ? label.textContent
-        : node.querySelector("[data-kdm-id]") ? node.getAttribute("aria-label") || "" : node.textContent;
-      if (own.replace(/\s+/g, " ").trim().toLowerCase() === want) found.push({ handle, shown: window.__kdm.shown(node) });
+        : node.querySelector("[data-kdm-id], [data-kdm-of]") ? node.getAttribute("aria-label") || "" : node.textContent;
+      const said = own.replace(/\s+/g, " ").trim().toLowerCase();
+      if (said === want) found.push({ handle, shown: window.__kdm.shown(node) });
+      // When nothing says exactly these words, something whose words contain them ("Apples, $3").
+      else if (said !== "" && (" " + said.replace(/[^a-z0-9$%.@ -]/g, " ") + " ").includes(" " + want + " ")) contains.push({ handle, shown: window.__kdm.shown(node) });
     }
-    const shown = found.filter((item) => item.shown);
-    return (shown.length > 0 ? shown : found).map((item) => item.handle);
+    const pick = found.length > 0 ? found : contains;
+    const shown = pick.filter((item) => item.shown);
+    return (shown.length > 0 ? shown : pick).map((item) => item.handle);
   },
   shown(element) {
     if (!element.checkVisibility({ checkVisibilityCSS: true })) return false;
@@ -246,6 +251,8 @@ window.__kdm = {
 export class DriveSession {
   #pages: readonly PageIR[];
   #files: ReadonlyMap<string, string | Uint8Array>;
+  /** D-56: canned backend answers from checks/api.json, by "METHOD /path". */
+  #answers = new Map<string, { readonly status: number; readonly body: unknown }>();
   #server: Server | null = null;
   #origin = "";
   #chrome: HiddenChrome | null = null;
@@ -267,6 +274,12 @@ export class DriveSession {
   async start(chromePath: string): Promise<void> {
     this.#server = createServer((request, response) => {
       const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+      const answer = this.#answers.get(`${request.method ?? "GET"} ${path}`);
+      if (answer !== undefined) {
+        request.resume();
+        response.writeHead(answer.status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(answer.body ?? null));
+        return;
+      }
       const key = this.#files.has(path) ? path : `${path.replace(/\/$/, "")}/index.html`;
       const body = this.#files.get(key);
       if (body === undefined) {
@@ -324,6 +337,11 @@ export class DriveSession {
     const scale = Math.min(1, 640 / box.width, 640 / box.height);
     const shot = await this.#page!.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale } });
     return { data: String(shot.data), width: Math.round(box.width * scale), height: Math.round(box.height * scale) };
+  }
+
+  /** D-56: what a stand-in backend answers ("GET /api/products": [...], "POST /api/orders": { "status": 201 }). */
+  answers(answers: ReadonlyMap<string, { readonly status: number; readonly body: unknown }>): void {
+    this.#answers = new Map(answers);
   }
 
   /** The route of the open page, if any. */

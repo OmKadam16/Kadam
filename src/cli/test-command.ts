@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { compileProject } from "../compiler/project.js";
 import { findChrome } from "../drive/chrome.js";
-import { readChecks, runChecks } from "../drive/checks.js";
+import { readCannedApi, readChecks, runChecks } from "../drive/checks.js";
 import { DriveSession } from "../drive/session.js";
 
 /**
@@ -44,6 +44,7 @@ export async function runTestCommand(args: readonly string[]): Promise<number> {
   const session = new DriveSession(result.pages, result.files, tmpdir());
   try {
     await session.start(chrome);
+    session.answers(readCannedApi(root));
     const home = result.pages.some((page) => page.route === "/") ? "/" : result.pages[0]?.route ?? "/";
     const run = await runChecks(session, checks, home, width);
     for (const line of run.lines) console.log(line);

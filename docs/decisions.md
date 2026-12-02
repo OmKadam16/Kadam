@@ -2455,3 +2455,115 @@ payments.
   Django, Rails, Laravel, Go, Spring and ASP.NET. PHP, Go, Java and .NET were
   not installed, so those notes are documented, not tested.
 
+**Third GPT-5 run, with app briefs, 2026-12-01.** Five pages this time
+(`bench/FIRST-TRY.md`; run 2 is kept as `bench/FIRST-TRY-run2.md`). The first
+three passed again, cheaper than before: 8, 14 and 10 turns, 110,760 tokens
+in all, against 147,541. The order shop, which sends to a backend, passed in
+30 turns (237,719 tokens). The todo app with search built but failed its
+checks after 30 turns (176,223 tokens). The whole run took 524,702 tokens.
+The app features were hard to find. Fixed from the run:
+
+- notes written inside `For each` (`When there are none, it shows ...`) go
+  to the list's owner;
+- `For each` can show a list loaded or remembered anywhere on the page, and
+  the loading, empty and error notes can be anywhere too;
+- `A note says "..."` (and callout, tip, box) is a box with that text;
+- `called thanks note` is an error whose fix is `called thanksNote`;
+- a list header that holds a `For each` is a box of what it repeats;
+- a value that is not remembered yet gets a hint that says how to remember
+  it;
+- a sentence said twice on one thing is said once (`An email input` and
+  `It accepts email addresses.`);
+- `text input`, `text box`, `input box`, `search box` and `search field`
+  (the last two for search terms);
+- `It starts hidden.` inside a note the data shows is an error, since it hid
+  the note's only text (the todo app's failure).
+
+The reference had shown `in a list: Only where ...`, which GPT-5 copied word
+for word; it now says `Under For each product in products: ...`.
+
+**Fourth GPT-5 run, 2026-12-01** (`bench/FIRST-TRY.md`; run 3 kept as
+`bench/FIRST-TRY-run3.md`). Four of five passed, in 380,707 tokens against
+524,702. The order shop, which sends to a backend, went from 30 turns and
+237,719 tokens to 14 turns and 65,970. The todo app failed again, on two
+things: it copied the reference's `Under For each ...: Only where ...` word
+for word (the reference now shows the line indented under `For each`), and
+earlier it wrote `Only where the title of todo contains query.` above the
+`For each`. A line that names an item (`of todo`) now shapes the one list
+that shows that item, and `When there are none, ...` written after some
+other thing goes to the nearest element that loads or remembers a list.
+With only the copied prefix removed, its todo page passes its checks.
+
+To try those pages, `checks/api.json` gives `kadam drive` and `kadam test` a
+stand-in backend: `{ "GET /api/products": [ ... ], "POST /api/orders":
+{ "status": 201 } }`. Word targets that match nothing exactly fall back to
+the one thing whose words contain them (`"Apples"` in `Apples, $3`).
+
+
+### D-57 — Kadam browse: any website, for a few tokens a step
+
+**Status:** accepted 2026-12-01 (the user asked for it: any website, very low
+token cost, a strong point to enter the market).
+
+**Problem.** `kadam drive` (D-53) makes checking a Kadam site cheap: about
+150 tokens a step, against 2,300 to 4,000 for an accessibility tree and about
+1,400 for a screenshot. But agents spend most of their browser tokens on
+sites that are not Kadam sites: docs, dashboards, admin pages, the user's own
+apps built with anything. Tools like the Claude in Chrome extension or
+Playwright's MCP send a whole accessibility tree or a screenshot after every
+step. The same idea as drive (short handles, and only what changed) works on
+any page, because every page has roles, names and a DOM.
+
+**Decision.** `kadam-browse`, an MCP server over stdio with six tools. It is
+its own package in `browse/`, with no dependencies and no code from the Kadam
+compiler, so it can ship on its own; the `kadam` command does not include it.
+
+- `browse_open url` loads the page and answers with a short outline: headings,
+  landmarks and the things you can use (links, buttons, fields, selects,
+  checkboxes, tabs, dialogs), each with a short handle like `b3 "Sign in"` or
+  `f1 "Email"`. Runs of similar things are folded (`+12 more like it`), and
+  text is clipped.
+- `browse_do steps` runs `click`, `type`, `press`, `select`, `scroll`,
+  `hover`, `back`, `wait for "words"`; each step answers with only what
+  changed: a new page (with its outline), dialogs that opened or closed,
+  things that appeared or went, values, focus, and new text.
+- `browse_read [handle]` gives the text of the page (or one part) when the
+  agent needs the content; `browse_find "words"` gives the handles that match;
+  `browse_look [handle]` a small picture when words are not enough;
+  `browse_tabs` lists and switches tabs.
+
+Handles are a letter for the kind and a number. Within one page a thing keeps
+its handle while it lives; across pages a thing with the same role, name and
+place among things with that name gets the same handle again, so a site's
+header keeps `l1`, `l2` on every page. Nothing depends on ids or classes.
+
+**The browser: option 1.** A real, visible Chrome window with its own
+persistent Kadam profile, `~/Kadam/browse-profile` by default (a folder the
+user can see and delete; the path is said when the window opens). The user signs in to sites there once and stays
+signed in. The user's everyday Chrome and its profile are never touched. If
+the window is already open (another agent session), browse attaches to it.
+`--headless` runs it hidden, for tests and the benchmark.
+
+**Later: option 2.** Driving the user's everyday Chrome through a locally
+loaded extension, so the agent can use tabs the user already has open. Not
+built now: it needs an extension and a native-messaging bridge, and acting in
+the user's own signed-in browser needs more care.
+
+**Safety, in the tool.** It never types into password fields or payment
+fields (card number, security code, expiry, IBAN): the user signs in and pays
+in the window. It does not try to get past CAPTCHAs; it says one is there and
+asks the user. Downloads are refused and reported. Native confirm and prompt
+boxes are cancelled and reported unless the step before says `accept`. Drive
+stays as it is: it still never leaves a Kadam site.
+
+**Weak spots, said plainly.** Canvas apps (maps, design tools, games) have
+no roles or names, so the outline is nearly empty and `browse_look` is
+needed. Cross-origin iframes (embedded checkouts, some editors) are not
+entered. Very dynamic pages (feeds, live tickers) report changes the agent
+did not cause. Pages whose controls are plain `div`s with click handlers and
+no role are found only when they are focusable or say `cursor: pointer`.
+
+**Measured.** `browse/bench/browse.mjs` runs the same tasks on public sites with
+browse, with an accessibility snapshot after every step (Playwright's
+`ariaSnapshot`) and with a screenshot after every step; the results are in
+`browse/bench/BROWSE-RESULTS.md`.

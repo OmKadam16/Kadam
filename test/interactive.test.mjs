@@ -148,3 +148,53 @@ test("server templates: every engine turns a loaded list into its loop", () => {
     assert.doesNotMatch(run.stdout, /No products yet/);
   }
 });
+
+// From the third GPT-5 run (bench/FIRST-TRY.md): app pages.
+test("notes and lists where agents put them", () => {
+  const todos = [
+    'An empty note called emptyNote:', '    Text says "Nothing to do".',
+    "Stacked:",
+    "    It remembers todos, a list where each todo has a title as text.",
+    '    A text box labelled "New todo".',
+    '    A button says "Add". When clicked, add the words of the new todo field to todos.',
+    "A list called todoList:",
+    "    For each todo in todos:",
+    "        When there are none, it shows emptyNote.",
+    '        Text says "{the title of the todo}".',
+  ].join("\n");
+  const result = site(todos);
+  assert.deepEqual(errors(result), []);
+  // The note written inside For each belongs to the list; the list holds the For each.
+  assert.match(homeJs(result), /\["todos",null,"home-[a-z0-9-]+",\[\["title","text"\]\],null,"home-emptyNote",null/);
+  const hidden = site(todos.replace('    Text says "Nothing to do".', '    Text says "Nothing to do".\n    It starts hidden.'));
+  assert.ok(errors(hidden).some((m) => /starts hidden, so emptyNote would show nothing/.test(m)), errors(hidden).join("\n"));
+});
+
+test("a note says words; called takes one word; a search box; a sentence said twice", () => {
+  assert.deepEqual(errors(page('A note says "Saved".')), []);
+  assert.match(html(page('A note says "Saved".')), /<div[^>]*>\s*<p[^>]*>Saved<\/p>/);
+  const [called] = page('A note called thanks note says "Thanks".').diagnostics.filter((d) => d.severity === "error");
+  assert.equal(called.fixes[0].text, 'A note called thanksNote says "Thanks"');
+  assert.match(html(page('A form:\n    It sends to "/s".\n    A search box labelled "Search".')), /type="search"/);
+  assert.deepEqual(errors(page('A form:\n    It sends to "/s".\n    An email input labelled "Email". It accepts email addresses.')), []);
+});
+
+// From the fourth GPT-5 run: lines that belong to a list, written next to it.
+test("a filter written above its For each, and an empty note written after the note", () => {
+  const result = site([
+    "A section:",
+    '    It remembers query, a text that starts as "".',
+    "    It remembers todos, a list where each todo has a title as text.",
+    '    A note called emptyNote says "Nothing to do".',
+    "    When there are none, it shows emptyNote.",
+    '    A search input labelled "Search". Its words go into query.',
+    "    Only where the title of todo contains query.",
+    "    For each todo in todos:",
+    '        Text says "{title}".',
+  ].join("\n"));
+  assert.deepEqual(errors(result), []);
+  assert.match(homeJs(result), /\["title",false,"","home-section1\.query",null,"contains"\]/);
+  assert.match(homeJs(result), /"home-emptyNote",null/);
+  const lonely = site('A section:\n    Only where the title of todo contains "x".');
+  assert.ok(errors(lonely).some((m) => /no For each on this page shows each todo/.test(m)), errors(lonely).join("\n"));
+});

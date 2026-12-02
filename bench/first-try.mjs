@@ -114,6 +114,65 @@ const BRIEFS = [
       "expect no problems",
     ],
   },
+  {
+    id: "todo",
+    title: "Todo app with search",
+    brief: [
+      'A page titled "Todos" with a big heading "My todos".',
+      'A text box labelled "New todo" and a button "Add" that adds what was typed to the list of todos.',
+      'Each todo shows its text and a button "Remove" that removes that todo. When there are no todos, show "Nothing to do".',
+      'A search box labelled "Search": the list shows only the todos that contain the words typed into it.',
+      "The todos are kept when the page is opened again.",
+    ].join("\n"),
+    checks: [
+      'expect "Nothing to do" shown',
+      'type "New todo" "Buy milk"',
+      'click "Add"',
+      'expect "Buy milk" shown',
+      'expect "Nothing to do" hidden',
+      'click "Remove"',
+      'expect "Buy milk" hidden',
+      'expect "Nothing to do" shown',
+      'type "New todo" "Buy milk"',
+      'click "Add"',
+      'type "New todo" "Walk dog"',
+      'click "Add"',
+      'type "Search" "milk"',
+      'expect "Buy milk" shown',
+      'expect "Walk dog" hidden',
+      "open /",
+      'expect "Walk dog" shown',
+      "expect no problems",
+    ],
+  },
+  {
+    id: "order",
+    title: "Shop that sends an order to its backend",
+    brief: [
+      'A page titled "Corner Shop" with a big heading "Corner Shop".',
+      'It loads its products from "/api/products"; each product has a name (text) and a price (a number). Show each product\'s name and price.',
+      'While they load, show "Loading products"; when there are none, "No products"; if loading fails, "Products could not load".',
+      'A line shows how many items are in the order, like "0 items", starting at 0, and a button "Add one" adds 1 to it.',
+      'A button "Place order" sends the number of items to "/api/orders" (as count). When that works, show "Thanks, order placed"; when it fails, show "Order failed".',
+      "While you try the page with kadam_drive, a stand-in backend answers GET /api/products and POST /api/orders.",
+    ].join("\n"),
+    api: {
+      "GET /api/products": [{ name: "Apples", price: 3 }, { name: "Pears", price: 4 }],
+      "POST /api/orders": { status: 201, body: { ok: true } },
+    },
+    checks: [
+      'expect "Apples" shown',
+      'expect "Pears" shown',
+      'expect "0 items" shown',
+      'click "Add one"',
+      'click "Add one"',
+      'expect "2 items" shown',
+      'click "Place order"',
+      'expect "Thanks, order placed" shown',
+      'expect "Order failed" hidden',
+      "expect no problems",
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -182,6 +241,8 @@ function mockModel(briefId) {
   const pages = {
     pricing: 'kadam 0.4\n\nThe page is called "Plans".\n\nPricing section:\n    It has 48px padding.\n    A big heading says "Pricing".\n    Plans tabs:\n        It starts on the yearly tab.\n        Monthly tab:\n            Text says "$12 a month".\n            A button says "Start monthly".\n        Yearly tab:\n            Text says "$120 a year".\n            A button says "Start yearly".\n',
     contact: 'kadam 0.4\n\nThe page is called "Contact".\n\nContact section:\n    It has 48px padding.\n    A big heading says "Contact us".\n    Gray text says "We answer within a day."\n    A form:\n        It is at most 480px wide.\n        It sends to "https://example.com/contact".\n        An input labelled "Name". It is required.\n        An email input labelled "Email". It is required.\n        A text area labelled "Message".\n        A button says "Send".\n',
+    todo: "kadam 0.4\n\nThe page is called \"Todos\".\n\nTodo panel:\n    It has 32px padding.\n    It remembers todos, a list where each todo has a title as text, kept across visits.\n    It remembers query, a text that starts as \"\".\n    When there are none, it shows the empty note.\n    A big heading says \"My todos\".\n    An input labelled \"New todo\".\n    A button says \"Add\". When clicked, add the words of the new todo field to todos.\n    A search input labelled \"Search\". Its words go into query.\n    Empty note:\n        Text says \"Nothing to do\".\n    For each todo in todos:\n        Only where the title of todo contains query.\n        Side by side with 8px gap:\n            Text says \"{title}\".\n            A button says \"Remove\". When clicked, remove this todo.\n",
+    order: "kadam 0.4\n\nThe page is called \"Corner Shop\".\n\nShop section:\n    It has 32px padding.\n    It remembers count, a number that starts as 0.\n    A big heading says \"Corner Shop\".\n    Products:\n        It loads products from \"/api/products\".\n        Each product has a name as text and a price as a number.\n        While loading, it shows the loading note.\n        When there are none, it shows the empty note.\n        When loading fails, it shows the error note.\n        Loading note:\n            Text says \"Loading products\".\n        Empty note:\n            Text says \"No products\".\n        Error note:\n            Text says \"Products could not load\".\n        For each product in products:\n            Text says \"{name}, ${price}\".\n    Text says \"{count} items\".\n    A button says \"Add one\". When clicked, add 1 to count.\n    A button says \"Place order\". When clicked, send count to \"/api/orders\". When it is sent, it shows the thanks note. When sending fails, it shows the sorry note.\n    Thanks note:\n        Text says \"Thanks, order placed\".\n    Sorry note:\n        Text says \"Order failed\".\n",
     shop: 'kadam 0.4\n\nThe page is called "Corner Shop".\n\nNav bar:\n    It remembers count, a number that starts as 0.\n    Text says "Corner Shop". The text is bold.\n    Text says "0". The text shows count of nav1. It is on the right.\n    A button says "Checkout". When clicked, it opens the checkout dialog.\n\nProducts section:\n    It has 48px padding.\n    In 2 columns with 16px gap:\n        A card:\n            A heading says "Apples".\n            A button says "Add apples". When clicked, add 1 to count of nav1.\n        A card:\n            A heading says "Pears".\n            A button says "Add pears". When clicked, add 1 to count of nav1.\n\nCheckout dialog, a dialog:\n    A heading says "Checkout".\n    A button says "Place order". When clicked, close the dialog.\n',
   };
   const steps = [
@@ -217,6 +278,11 @@ async function runBrief(spec, reference, budget) {
   const project = join(root, "bench/first-try-runs", spec.id);
   rmSync(project, { recursive: true, force: true });
   mkdirSync(join(project, "pages"), { recursive: true });
+  // D-56: a stand-in backend for the briefs that talk to one (checks/api.json).
+  if (spec.api !== undefined) {
+    mkdirSync(join(project, "checks"), { recursive: true });
+    writeFileSync(join(project, "checks/api.json"), `${JSON.stringify(spec.api, null, 2)}\n`);
+  }
   const log = { checks: [], tools: [], promptTokens: 0, completionTokens: 0, turns: 0, finished: false, stopped: null };
   const model = MOCK ? mockModel(spec.id) : callModel;
   const messages = [{ role: "system", content: SYSTEM(reference) }, { role: "user", content: spec.brief }];

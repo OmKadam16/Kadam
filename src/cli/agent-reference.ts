@@ -53,8 +53,8 @@ export function agentTopic(topic: string): string | null {
       '## Backends and apps (docs/backends.md)',
       'When clicked, send count, note to "/api/orders". · When it is sent, it shows the thanks note. · When sending fails, it shows the sorry note. · put, patch, delete "/api/orders/7" · A form: It sends to "/contact".',
       'Text says "{count} items in your cart". · It remembers theme, a text that starts as "light", kept across visits. · When clicked, show the message "Saved".',
-      'A search input labelled "Search". Its words go into query. · in a list: Only where the name of product contains query.',
-      'It remembers todos, a list where each todo has a title as text. · For each todo in todos: · When clicked, add the words of the new todo field to todos. · When clicked, remove this todo. · When clicked, clear todos.',
+      'It remembers query, a text that starts as "". · A search input labelled "Search". Its words go into query. · `For each product in products:` then, indented under it, `    Only where the name of product contains query.`',
+      'It remembers todos, a list where each todo has a title as text. · When there are none, it shows the empty note. · For each todo in todos: (then its lines, with {title}) · When clicked, add the words of the new todo field to todos. · When clicked, remove this todo. · When clicked, clear todos.',
     );
   }
   return `${lines.join("\n")}\n`;

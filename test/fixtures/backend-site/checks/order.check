@@ -1,0 +1,7 @@
+# With the stand-in backend in api.json: data loads and an order goes through.
+expect "Apples" shown
+click "Add one"
+expect "1 in your order" shown
+click "Order"
+expect "Thanks, your order is in" shown
+expect "The order did not go through" hidden

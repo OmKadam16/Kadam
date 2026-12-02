@@ -1,0 +1,4 @@
+{
+  "GET /api/products": [{ "name": "Apples" }, { "name": "Pears" }],
+  "POST /api/orders": { "status": 201, "body": { "ok": true } }
+}

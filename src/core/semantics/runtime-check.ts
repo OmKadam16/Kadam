@@ -138,7 +138,7 @@ export function checkRuntime(
       const owners = [...new Set(index.states.filter((declared) => declared.name === reference.name).map((declared) => declared.owner.name))];
       diagnostics.error("KDM3012", resolved, reference.span, owners.length > 0
         ? `${reference.name} is remembered by ${owners.join(", ")}: write ${reference.name} of ${owners[0]} (or just ${reference.name} inside it)`
-        : "state is declared with it remembers <name>, a boolean|number|text that starts as <value>");
+        : `remember it first, on the box that holds what uses it: It remembers ${reference.name}, ${expected === "number" ? "a number that starts as 0" : expected === "boolean" ? "a boolean that starts as false" : 'a text that starts as ""'}.`);
       return null;
     }
     if (expected !== null && resolved.type !== expected) {
@@ -376,6 +376,8 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
         loaders.set(remembered.name, element);
         for (const state of states) {
           if (state.state !== "empty") diagnostics.error("KDM3045", "a remembered list does not load, so it has no loading or error note", state.span, "keep only: when there are none, it shows <note>");
+          const note = index.elements.get(state.target);
+          if (note !== undefined && note !== null) hiddenInside(note, state.target, diagnostics);
         }
         visit(element.children);
         continue;
@@ -405,8 +407,10 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
           continue;
         }
         const target = index.elements.get(state.target);
-        if (target === undefined || target === null || !inside.has(target)) {
-          diagnostics.error("KDM3012", `${STATE_WORDS[want]} names "${state.target}", which is not an element inside ${element.name}`, state.targetSpan, `name one element inside ${element.name}`);
+        // D-56: the note can be anywhere on the page.
+        void inside;
+        if (target === undefined || target === null) {
+          diagnostics.error("KDM3012", `${STATE_WORDS[want]} names "${state.target}", and nothing on this page is called that`, state.targetSpan, "name a note on this page, or make one: a header such as Empty note: with Text says \"...\" under it");
           continue;
         }
         if (used.has(target)) {
@@ -417,6 +421,7 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
         if (target.statements.some((s) => { const t = inner(s).type; return t === "visibility" || t === "visibility-binding" || t === "starts-hidden"; })) {
           diagnostics.error("KDM3005", `${state.target} is shown and hidden by the data, so it cannot also be hidden by another statement`, state.targetSpan, `remove the hidden statement from ${state.target}`);
         }
+        hiddenInside(target, state.target, diagnostics);
       }
       visit(element.children);
     }
@@ -463,4 +468,23 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
     }
   }
   return loaders;
+}
+
+/**
+ * D-56: a note the data shows (`when there are none, it shows emptyNote`) needs
+ * nothing hidden inside it: `It starts hidden.` written after its text hides
+ * the text, so the note would show empty.
+ */
+function hiddenInside(note: ElementNode, name: string, diagnostics: DiagnosticBag): void {
+  const walk = (list: readonly ElementNode[]): void => {
+    for (const child of list) {
+      const hidden = child.statements.find((s) => inner(s).type === "starts-hidden");
+      if (hidden !== undefined) {
+        diagnostics.error("KDM3005", `${child.name} inside ${name} starts hidden, so ${name} would show nothing`, hidden.span,
+          `remove It starts hidden: the list shows and hides ${name} by itself`);
+      }
+      walk(child.children);
+    }
+  };
+  walk(note.children);
 }
