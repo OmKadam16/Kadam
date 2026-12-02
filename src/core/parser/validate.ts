@@ -781,8 +781,10 @@ function checkCapability(
     case "lightbox":
       if (kindName !== "image") reject("it opens larger when clicked applies only to an image");
       return;
+    case "timer":
+      return;
     case "field-binding":
-      if (kindName !== "text field" && kindName !== "text area" && kindName !== "dropdown") reject("its words go into applies to a text field, text area or dropdown");
+      if (!["text field", "text area", "dropdown", "checkbox", "slider"].includes(kindName)) reject("its words go into and its value goes into apply to a text field, text area, dropdown, checkbox or slider");
       return;
     case "tab-start":
     case "tab-style":
@@ -1161,6 +1163,8 @@ function describeStatement(statement: StatementNode): string {
       return "an it opens larger when clicked statement";
     case "field-binding":
       return "an its words go into statement";
+    case "timer":
+      return `an ${statement.every ? "every" : "after"} ${statement.seconds} seconds statement`;
     case "tab-start":
       return "an it starts on statement";
     case "tab-style":
@@ -1429,6 +1433,8 @@ export function propertyKeys(statement: StatementNode): string[] {
       return ["lightbox", "click"];
     case "field-binding":
       return ["field-binding"];
+    case "timer":
+      return [`timer-${statement.every ? "every" : "after"}-${statement.seconds}`];
     case "tab-start":
       return ["tab-start"];
     case "tab-style":

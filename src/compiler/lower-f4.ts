@@ -1,4 +1,5 @@
 import { stateAttribute } from "./lower-f2.js";
+import type { StateReference } from "../core/ast/nodes.js";
 import type { Breakpoint, Effect, ElementNode, StateLiteral } from "../core/ast/nodes.js";
 import {
   indexPage,
@@ -33,6 +34,8 @@ export type IrEffect =
   | { readonly type: "list-add"; readonly source: string; readonly field: string; readonly control: string }
   | { readonly type: "list-remove"; readonly source: string }
   | { readonly type: "list-clear"; readonly source: string }
+  /** D-58: change one field of the row's record: a value, or flip a yes/no. */
+  | { readonly type: "item-set"; readonly field: string; readonly flip: boolean; readonly value: IrStateValue | null }
   /** D-56: a short notice in the page's message area. */
   | { readonly type: "message"; readonly text: string }
   /** D-56: JSON to a backend; values are [name, state key]; the sent and failed notes, if any. */
@@ -50,6 +53,8 @@ export interface IrLoader {
   readonly source: string;
   /** D-56: null for a remembered list, which has nothing to load (and no loading or error note). */
   readonly url: string | null;
+  /** D-58: values in the address (`{query}`): [name in braces, state key]. */
+  readonly params?: readonly (readonly [string, string])[];
   readonly nodeId: string;
   readonly fields: readonly (readonly [string, "text" | "number" | "yes/no" | "url"])[];
   readonly loading: string | null;
@@ -111,6 +116,10 @@ export interface IrRuntime {
   readonly sendStates?: readonly string[];
   /** D-56: text with values in it: node id, then words and [state key] parts. */
   readonly templates?: readonly (readonly [string, readonly (string | readonly [string])[]])[];
+  /** D-58: timers: milliseconds, 1 to repeat, effects. */
+  readonly timers?: readonly (readonly [number, 0 | 1, readonly IrEffect[]])[];
+  /** D-58: hidden while a state has a value: node id, state key, value, attribute. */
+  readonly hiddenWhen?: readonly (readonly [string, string, IrStateValue, string])[];
   /** D-56: fields whose words go into a text state: node id and state key. */
   readonly fieldBindings?: readonly (readonly [string, string])[];
   /** D-56: clicks inside list templates, by node id: they run for the record clicked in. */
@@ -154,6 +163,7 @@ export function lowerRuntime(
   externals: readonly { readonly name: string; readonly href: string }[] = [],
   basePath = "",
   api: { readonly url: string | null; readonly signIn: string | null } | null = null,
+  route = "/",
 ): RuntimeLowering | null {
   if (!usesRuntime(elements)) return null;
   const index = indexPage(elements);
@@ -187,6 +197,8 @@ export function lowerRuntime(
   const modules: string[] = [];
   const sendStates: string[] = [];
   const fieldBindings: (readonly [string, string])[] = [];
+  const hiddenWhen: (readonly [string, string, IrStateValue, string])[] = [];
+  const timers: (readonly [number, 0 | 1, readonly IrEffect[]])[] = [];
   // D-56: what each remembered list is, and the elements inside list templates (their clicks run per record).
   const elementsRemembering = new Map<string, ElementNode>();
   const inTemplate = new Set<ElementNode>();
@@ -242,6 +254,8 @@ export function lowerRuntime(
       }
       case "list-clear":
         return { type: "list-clear", source: effect.source };
+      case "item-set":
+        return { type: "item-set", field: effect.field, flip: effect.value === "flip", value: effect.value === "flip" ? null : value(effect.value) };
       case "send": {
         const note = (want: "sent" | "failed"): string | null => {
           const said = from.statements.find((s) => s.type === "form-state" && s.state === want);
@@ -310,6 +324,12 @@ export function lowerRuntime(
         }
         const attribute = breakpoint === null ? "data-kdm-hidden" : `data-kdm-hidden-${breakpoint}`;
         if (breakpoint !== null) scopes.add(breakpoint);
+        // D-58: hidden while the state has the value (`Otherwise:`).
+        if (statement.when === true) {
+          hiddenWhen.push([nodeIdOf(element), keyOf(state), value(statement.value), attribute]);
+          if (state.initial.value === statement.value.value) addAttribute(element, attribute);
+          continue;
+        }
         visibilityBindings.push({ nodeId: nodeIdOf(element), key: keyOf(state), value: value(statement.value), attribute });
         if (state.initial.value !== statement.value.value) addAttribute(element, attribute);
         if (state.type === "boolean" && statement.value.value === true) {
@@ -321,9 +341,24 @@ export function lowerRuntime(
       if (statement.type === "field-binding") fieldBindings.push([nodeIdOf(element), keyOf(stateFor(statement.state, element))]);
       if (statement.type === "text-binding" && statement.template !== undefined) {
         // D-56: words with values in them.
-        const parts = statement.template.map((part) => (typeof part === "string" ? part : [keyOf(stateFor(part, element))] as const));
-        textTemplates.push([nodeIdOf(element), parts]);
-        texts.set(element, statement.template.map((part) => (typeof part === "string" ? part : formatValue(stateFor(part, element).initial.value))).join(""));
+        const operand = (side: StateReference | number): readonly unknown[] | number => (typeof side === "number" ? side : [keyOf(stateFor(side, element))]);
+        const initial = (side: StateReference | number): number => (typeof side === "number" ? side : Number(stateFor(side, element).initial.value));
+        const parts = statement.template.map((part): string | readonly unknown[] => {
+          if (typeof part === "string") return part;
+          if (!("kind" in part)) return [keyOf(stateFor(part, element))];
+          if (part.kind === "count") return ["count", part.source];
+          if (part.kind === "sum") return ["sum", part.field, part.source];
+          return ["calc", part.op, operand(part.left), operand(part.right)];
+        });
+        textTemplates.push([nodeIdOf(element), parts as never]);
+        texts.set(element, statement.template.map((part) => {
+          if (typeof part === "string") return part;
+          if (!("kind" in part)) return formatValue(stateFor(part, element).initial.value);
+          if (part.kind !== "calc") return "0";
+          const [a, b] = [initial(part.left), initial(part.right)];
+          const n = part.op === "times" ? a * b : part.op === "plus" ? a + b : part.op === "minus" ? a - b : b === 0 ? 0 : a / b;
+          return Number.isInteger(n) ? String(n) : n.toFixed(2);
+        }).join(""));
         addAttribute(element, "aria-live", "polite");
       } else if (statement.type === "text-binding") {
         const state = stateFor(statement.state, element);
@@ -337,6 +372,11 @@ export function lowerRuntime(
 
   visit(elements, (element) => {
     for (const statement of element.statements) {
+      // D-58: timers run their effects for the element they are written on.
+      if (statement.type === "timer") {
+        timers.push([Math.round(statement.seconds * 1000), statement.every ? 1 : 0, statement.effects.map((effect) => lowerEffect(effect, element))]);
+        continue;
+      }
       if (statement.type !== "event") continue;
       const effects = statement.effects.map((effect) => lowerEffect(effect, element));
       // D-56: a click inside a list's template runs for the record it was made from.
@@ -466,7 +506,15 @@ export function lowerRuntime(
     addAttribute(empty, "data-kdm-hidden");
     addAttribute(error, "data-kdm-hidden");
     if (shape === undefined || shape.type !== "data-shape") throw new InternalCompilerError("a loader without a shape reached lowering", load.span);
+    const segments = route.split("/").filter((segment) => segment !== "");
+    const routeParams = [...load.url.matchAll(/\{:([a-z][A-Za-z0-9]*)\}/g)].map((match) => [`:${match[1]!}`, `route:${segments.length - segments.indexOf(`:${match[1]!}`)}`] as const)
+      .filter(([, at]) => at !== `route:${segments.length + 1}`);
+    const params = [...routeParams, ...[...load.url.matchAll(/\{([a-z][A-Za-z0-9]*(?: of [a-z][A-Za-z0-9]*)?)\}/g)].map((match) => {
+      const [name, owner] = match[1]!.split(" of ");
+      return [match[1]!, keyOf(stateFor({ name: name!, owner: owner ?? null, span: load.urlSpan }, element))] as const;
+    })];
     loaders.push({
+      ...(params.length === 0 ? {} : { params }),
       source: load.name,
       // D-44: server routes live under the site's base path.
       url: load.server === undefined ? apiAddress(load.url, api) : `${basePath}${load.url}`,
@@ -518,6 +566,8 @@ export function lowerRuntime(
       ...(sendStates.length === 0 ? {} : { sendStates }),
       ...(textTemplates.length === 0 ? {} : { templates: textTemplates }),
       ...(fieldBindings.length === 0 ? {} : { fieldBindings }),
+      ...(hiddenWhen.length === 0 ? {} : { hiddenWhen }),
+      ...(timers.length === 0 ? {} : { timers }),
       ...(itemHandlers.length === 0 ? {} : { itemHandlers }),
       ...(persistedLists.length === 0 ? {} : { persistedLists }),
       ...((): { persisted?: string[] } => {

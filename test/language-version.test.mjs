@@ -78,7 +78,7 @@ test("every 0.1 template stays 0.1; only frontend-track templates are 0.3", () =
     "overflow", "overlay", "page-metadata", "page-motion", "pattern", "percent-size", "placeholder-color", "position", "poster", "press-effect", "progress-value", "property", "quote-source", "range",
     "raw-css", "remember", "scroll-effect", "scroll-entrance", "scroll-motion", "self-center", "shape", "size-limit", "smooth-scroll", "snap", "stagger",
     "starts-hidden", "starts-open", "state", "sticky", "styled-border", "stylesheet-class", "submit", "summary", "tab-start", "tab-style", "text-binding",
-    "text-effect", "text-rule", "text-span", "text-style", "tooltip", "transform-rule", "visibility-binding",
+    "text-effect", "text-rule", "text-span", "text-style", "timer", "tooltip", "transform-rule", "visibility-binding",
   ]);
 });
 

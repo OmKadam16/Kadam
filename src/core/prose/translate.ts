@@ -585,21 +585,44 @@ class Translator {
     root.children.forEach(fold);
     // D-56: words with remembered values in them (`Text says "{count} items".`) follow those values.
     const remembered = new Set<string>();
+    const lists = new Set<string>();
     const remembers = (element: Element): void => {
       for (const statement of element.statements) {
         const name = /^it remembers ([a-z][A-Za-z0-9]*),/.exec(statement.line)?.[1];
-        if (name !== undefined) remembered.add(name);
+        if (name !== undefined && /, a list /.test(statement.line)) lists.add(name);
+        else if (name !== undefined) remembered.add(name);
+        const loaded = /^it loads ([a-z][A-Za-z0-9]*) from /.exec(statement.line)?.[1];
+        if (loaded !== undefined) lists.add(loaded);
       }
       element.children.forEach(remembers);
     };
     remembers(root);
+    // D-58: on pages/products/[id].kdm, `{id}` in an address is the page's own `:id`.
+    const routeParams = [...this.#source.path.matchAll(/\[([a-z][A-Za-z0-9]*)\]/g)].map((match) => match[1]!);
     const shape = (element: Element): void => {
       element.children.forEach(shape);
+      // `a done as yes/no` is `a done as true or false`.
+      for (const statement of element.statements) {
+        if (/^(?:each |it remembers )/.test(statement.line)) (statement as { line: string }).line = statement.line.replace(/ as (?:a )?yes\/no\b/g, " as true or false");
+      }
+      for (const statement of element.statements) {
+        if (routeParams.length === 0 || !/^it loads [a-z][A-Za-z0-9]* from "/.test(statement.line)) continue;
+        (statement as { line: string }).line = statement.line.replace(/\{([a-z][A-Za-z0-9]*)\}/g, (whole: string, name: string) => (routeParams.includes(name) ? `{:${name}}` : whole));
+      }
       for (const statement of element.statements) {
         const said = /^the text says ("(?:[^"\\]|\\.)*")$/.exec(statement.line)?.[1];
         if (said === undefined) continue;
-        const names = [...said.matchAll(/\{([a-z][A-Za-z0-9]*)(?: of [a-z][A-Za-z0-9]*)?\}/g)].map((match) => match[1]!);
-        if (names.length > 0 && names.every((name) => remembered.has(name))) (statement as { line: string }).line = `the text shows ${said}`;
+        // D-58: braces may also work a value out: {number of todos}, {sum of price in cart}, {count times price}.
+        const inside = [...said.matchAll(/\{([^{}]+)\}/g)].map((match) => match[1]!.trim());
+        const worked = (inner: string): boolean => {
+          let m: RegExpExecArray | null;
+          // A worked-out form is meant as a value, so the checker sees it (and names an unknown list).
+          if ((m = /^(?:the )?(?:number|count) of ([a-z][A-Za-z0-9]*)$/.exec(inner)) !== null) return true;
+          if ((m = /^(?:the )?(?:sum|total) of (?:the )?[a-z][A-Za-z0-9]* (?:in|of) ([a-z][A-Za-z0-9]*)$/.exec(inner)) !== null) return true;
+          if ((m = /^(.+?) (?:times|plus|minus|divided by) (.+)$/.exec(inner)) !== null) return true;
+          return remembered.has(inner.split(" of ")[0]!);
+        };
+        if (inside.length > 0 && inside.every(worked)) (statement as { line: string }).line = `the text shows ${said}`;
       }
       // D-55: `Tabs:` is a tab group only when it holds tabs (`Monthly tab:`); otherwise it is a box, as before.
       if (element.kind === "tab group" && !element.children.some((child) => child.kind === "tab")) element.kind = "container";
@@ -875,6 +898,8 @@ class Translator {
     let index = from;
     let paragraph: Line[] = [];
     let subject: Element | null = null;
+    // D-58: the condition of the last `Only when ...:` section, for an `Otherwise:` after it.
+    let lastCondition: { state: string; value: string } | null = null;
     let gap: { length: string; span: Span } | null = null;
     const flush = (): void => {
       if (paragraph.length === 0) return;
@@ -1011,6 +1036,29 @@ class Translator {
           index = end;
           continue;
         }
+        // D-58: `Only when signedIn is true:` shows what it holds only then; an `Otherwise:` right after shows the rest.
+        const only = /^only (?:when|if|while) (.+?)(?: is (.+))?$/i.exec(header.text);
+        const otherwise = /^(?:otherwise|else|if not)$/i.test(header.text);
+        if (only !== null || otherwise) {
+          const condition: { state: string; value: string } | null = only !== null ? { state: only[1]!.replace(/^the /i, ""), value: only[2] ?? "true" } : lastCondition;
+          if (condition === null) {
+            this.#error("KDM2001", "Otherwise: follows an Only when ...: section", this.#span(header.start, header.end), "write Only when <value> is <something>: first, then Otherwise: under it, at the same indent");
+            index = end;
+            continue;
+          }
+          const box = this.#groupElement({ ...header, text: "Box" }, gap, parent);
+          gap = null;
+          if (box !== null) {
+            box.statements.push({ line: `it is hidden ${only !== null ? "unless" : "when"} ${condition.state} is ${condition.value}`, span: this.#span(header.start, header.end) });
+            parent.children.push(box);
+            this.#group(lines, index + 1, end, box, false);
+            subject = box;
+          }
+          lastCondition = only !== null ? condition : null;
+          index = end;
+          continue;
+        }
+        lastCondition = null;
         const group = this.#groupElement(header, gap, parent);
         gap = null;
         if (group !== null) {
@@ -1256,7 +1304,9 @@ class Translator {
     }
     const effect = /^(an? (\S+ )?highlight sweeps under |an? (\S+ )?(glow|spotlight) follows the cursor$|grain surrounds the cursor|(\S+ )?pixels pop out around the cursor$)/.test(lower);
     const background = /^(?:add|put|use|set)\b.* (?:as|in|for) the background$/.test(lower);
-    if (effect || background || /^(it|its|when|while|on|in|everything|the background|the text|the gradient|the words|the corners|the border|each|every|the image|the description)\b/.test(lower)) {
+    // D-58: timers (`Every 30 seconds, ...`, `After 3 seconds, ...`) describe the thing they are written on.
+    const timer = /^(?:every (?:\d+(?:\.\d+)? )?(?:seconds?|minutes?)|after \d+(?:\.\d+)? (?:seconds?|minutes?)) ,/.test(lower);
+    if (timer || effect || background || /^(it|its|when|while|on|in|everything|the background|the text|the gradient|the words|the corners|the border|each|every|the image|the description)\b/.test(lower)) {
       if (target === null) {
         this.#error("KDM2001", `"${firstWords(piece.text)}" has nothing to describe yet`, span, "name the thing first, for example: A card says \"...\".");
         return {};
@@ -2222,7 +2272,9 @@ export function rephrase(sentence: string): string[] | null {
   // it is labelled "Breadcrumb" (a navigation bar)
   if ((m = /^(?:it is labell?ed|its label is|it is called) ("[^"]+")$/.exec(s)) !== null) return [`the label says ${m[1]}`];
   // It remembers theme, text that starts as "light", across visits. / It remembers count, a number starting at 0.
-  if ((m = /^it remembers ([a-z][A-Za-z0-9]*),? (?:an? )?(boolean|number|text|piece of text|word|true or false value|yes or no value) (?:that starts|starting) (?:as|at|with|on) (.+?)(?:,? (?:and is )?(kept )?(across visits|in the address))?$/.exec(s)) !== null) {
+  // (The standard form is left as written, so the name keeps its capitals: `signedIn`.)
+  if (!/^it remembers [a-z][A-Za-z0-9]*, an? (?:boolean|number|text) that starts as .+?(?:, kept (?:across visits|in the address))?$/.test(s)
+    && (m = /^it remembers ([a-z][A-Za-z0-9]*),? (?:an? )?(boolean|number|text|piece of text|word|true or false value|yes or no value) (?:that starts|starting) (?:as|at|with|on) (.+?)(?:,? (?:and is )?(kept )?(across visits|in the address))?$/.exec(s)) !== null) {
     const type = m[2] === "piece of text" || m[2] === "word" ? "text" : /true or false|yes or no/.test(m[2]!) ? "boolean" : m[2]!;
     const kept = m[5] === undefined ? "" : `, kept ${m[5]}`;
     return [`it remembers ${m[1]}, a ${type} that starts as ${m[3]}${kept}`];
@@ -2280,6 +2332,8 @@ export function rephrase(sentence: string): string[] | null {
   // when clicked, it goes to the pricing page / it goes to page "Pricing"
   if ((m = /^(?:when clicked, )?it (?:goes|takes you|leads) to the (\S+) page$/.exec(s)) !== null) return [`when clicked, go to page ${JSON.stringify(m[1]![0]!.toUpperCase() + m[1]!.slice(1))}`];
   if ((m = /^(?:when clicked, )?it (?:goes|takes you|leads) to page ("[^"]+")$/.exec(s)) !== null) return [`when clicked, go to page ${m[1]}`];
+  // D-58: it goes to "/products/7" (a path on this site, same tab)
+  if ((m = /^(?:when clicked, )?it (?:goes|links|leads|takes you) to ("\/(?!\/)[^"]*")$/.exec(s)) !== null) return [`when clicked, go to ${m[1]}`];
   // it opens "https://..." [in a new tab] [when clicked] / it links to "https://..."
   if ((m = /^it (?:opens|links to|goes to) ("[^"]+")(?: in a new tab)?(?: when clicked)?$/.exec(s)) !== null) return [`when clicked, open ${m[1]} in a new tab`];
   // it slides in from the left / it fades in (when the page loads is understood)

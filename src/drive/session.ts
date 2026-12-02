@@ -20,6 +20,7 @@ import type { IrElement, PageIR } from "../compiler/ir.js";
 import { outlinePage, pageHandles } from "../compiler/outline.js";
 import type { OutputFile } from "../compiler/compile.js";
 import { ChromePage, HiddenChrome } from "./chrome.js";
+import { routeMatches, routePatternFile } from "../compiler/routes.js";
 
 const TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png",
@@ -274,13 +275,17 @@ export class DriveSession {
   async start(chromePath: string): Promise<void> {
     this.#server = createServer((request, response) => {
       const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
-      const answer = this.#answers.get(`${request.method ?? "GET"} ${path}`);
+      // An answer for the address with its query (`/api/products?search=pea`) comes first, then the path's.
+      const full = decodeURIComponent(request.url ?? "/");
+      const answer = this.#answers.get(`${request.method ?? "GET"} ${full}`) ?? this.#answers.get(`${request.method ?? "GET"} ${path}`);
       if (answer !== undefined) {
         request.resume();
         response.writeHead(answer.status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(answer.body ?? null));
         return;
       }
-      const key = this.#files.has(path) ? path : `${path.replace(/\/$/, "")}/index.html`;
+      const direct = this.#files.has(path) ? path : `${path.replace(/\/$/, "")}/index.html`;
+      // D-58: /products/7 is the page written for /products/:id.
+      const key = this.#files.has(direct) ? direct : routePatternFile(this.#files.keys(), path) ?? direct;
       const body = this.#files.get(key);
       if (body === undefined) {
         response.writeHead(404).end();
@@ -387,7 +392,8 @@ export class DriveSession {
         case "outline": return this.#current === null ? ["no page is open; open / first"] : outlinePage(this.#current).split("\n");
         case "look": return await this.#look(rest[0]);
         case "expect": return await this.#expect(rest);
-        default: return [`I don't know the command ${JSON.stringify(command ?? "")}; use open, click, hover, type, press, width, back, check, outline, look or expect`];
+        case "wait": return await this.#wait(rest[0]);
+        default: return [`I don't know the command ${JSON.stringify(command ?? "")}; use open, click, hover, type, press, width, back, check, outline, look, expect or wait`];
       }
     } catch (error) {
       return [`failed: ${error instanceof Error ? error.message : String(error)}`];
@@ -416,7 +422,8 @@ export class DriveSession {
   #pageFor(path: string): PageIR | null {
     const plain = path.split("#")[0]!.split("?")[0]!;
     const withSlash = plain.endsWith("/") ? plain : `${plain}/`;
-    return this.#pages.find((page) => page.route === plain || page.route === withSlash || `${page.route}/` === withSlash) ?? null;
+    return this.#pages.find((page) => page.route === plain || page.route === withSlash || `${page.route}/` === withSlash)
+      ?? this.#pages.find((page) => page.route.includes(":") && routeMatches(page.route, plain)) ?? null;
   }
 
   /** After a load: which page this is, and the helpers with its handles. */
@@ -474,6 +481,15 @@ export class DriveSession {
       if (top && top !== node && !node.contains(top) && !top.contains(node)) return "it is covered by " + (window.__kdm.handle(top) || top.tagName.toLowerCase());
       return { x, y };
     })()`);
+  }
+
+  /** D-58: `wait 3` (seconds, at most 10), for timers; says what changed meanwhile. */
+  async #wait(seconds: string | undefined): Promise<string[]> {
+    const time = Number(seconds);
+    if (!Number.isFinite(time) || time <= 0 || time > 10) return ["wait takes a number of seconds from 0.1 to 10, for example: wait 3"];
+    const before = await this.#observe();
+    await sleep(time * 1000);
+    return this.#describe(before, await this.#observe(), null);
   }
 
   /** D-54: `expect …` answers `ok`, or what it found instead. */

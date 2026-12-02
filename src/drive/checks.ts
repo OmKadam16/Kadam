@@ -77,7 +77,7 @@ export function readCannedApi(projectRoot: string): Map<string, { status: number
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return answers;
   for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-    const match = /^(GET|POST|PUT|PATCH|DELETE) (\/\S*)$/.exec(key);
+    const match = /^(GET|POST|PUT|PATCH|DELETE) (\/.*)$/.exec(key);
     if (match === null) continue;
     const full = typeof value === "object" && value !== null && !Array.isArray(value) && typeof (value as { status?: unknown }).status === "number";
     answers.set(`${match[1]} ${match[2]}`, full ? { status: (value as { status: number }).status, body: (value as { body?: unknown }).body ?? null } : { status: 200, body: value });

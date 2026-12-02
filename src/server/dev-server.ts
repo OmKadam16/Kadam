@@ -4,6 +4,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { formatDiagnostics } from "../core/diagnostics/format.js";
+import { routePatternFile } from "../compiler/routes.js";
 import { CLIENT_SCRIPT } from "./client/client-script.js";
 import { CLIENT_STYLE } from "./client/client-style.js";
 import { AppServer } from "./app-server.js";
@@ -196,7 +197,15 @@ export async function createDevServer(
       case "bad-request":
         sendText(res, 400, "Bad Request");
         return;
-      case "not-found":
+      case "not-found": {
+        // D-58: /products/7 is the page written for /products/:id.
+        const pattern = routePatternFile(snapshot.files.keys(), pathname.slice(basePath.length) || "/");
+        const entry = pattern === null ? undefined : snapshot.files.get(pattern);
+        if (entry !== undefined && typeof entry.contents === "string") {
+          sendBody(res, 200, injectClientScript(entry.contents), "text/html; charset=utf-8", headOnly);
+          return;
+        }
+      }
         sendHtml(res, 404, renderNotFound(session.status.routes, basePath), headOnly);
         return;
       case "redirect":

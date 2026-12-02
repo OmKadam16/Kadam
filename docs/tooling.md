@@ -138,6 +138,7 @@ runs commands by handle, answering in short text instead of screenshots:
 | `check` | problems as text: sideways scrolling, crowded or covered controls, controls off the screen, pictures that did not load or are stretched, text cut off by a box, text drawn over other text |
 | `outline` | the outline of the page that is open |
 | `look x` | saves a small picture of one element, for when a picture is really needed |
+| `wait 3` | waits up to 10 seconds (for timers) and says what changed meanwhile (D-58) |
 | `expect x says "..."` | `ok`, or what it found instead (D-54); also `expect x shown`, `hidden`, `selected` (a tab), `is "value"`, `is checked`, `open`, `closed`, `expect focus on x`, `expect at /route`, `expect no problems` |
 
 A target in quotes is the one thing whose words those are: `click "Checkout"`,

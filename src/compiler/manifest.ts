@@ -1046,8 +1046,9 @@ export function discoverPages(projectRoot: string): { source: string; route: str
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path, `${prefix}${name}/`);
       else if (name.endsWith(".kdm")) {
-        const slug = name.slice(0, -4);
-        const route = slug === "home" || slug === "index" ? `/${prefix.replace(/\/$/, "")}` : `/${prefix}${slug}`;
+        // D-58: `[id].kdm` is a page for one record: its route has `:id`.
+        const slug = name.slice(0, -4).replace(/^\[([a-z][A-Za-z0-9]*)\]$/, ":$1");
+        const route = slug === "home" || slug === "index" ? `/${prefix.replace(/\/$/, "")}` : `/${prefix.replace(/\[([a-z][A-Za-z0-9]*)\]/g, ":$1")}${slug}`;
         out.push({ source: `pages/${prefix}${name}`, route });
       }
     }

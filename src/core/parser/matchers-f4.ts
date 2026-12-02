@@ -1,4 +1,5 @@
 import { matchDataShape } from "./matchers-f5.js";
+import type { WorkedOut } from "../ast/nodes.js";
 import type { CallArgument, ClickStatement, Effect, ElementReference, F4Statement, StateLiteral, StateReference, StateType } from "../ast/nodes.js";
 import type { Token } from "../lexer/token.js";
 import type { StatementMatchBody } from "./statement-types.js";
@@ -49,6 +50,10 @@ export function matchF4Click(tokens: readonly Token[]): Body {
 
   if (verb === "go") {
     const target = rest[2] as Token & { value: string };
+    // D-58: go to "/products/7": a path on this site.
+    if (rest.length === 3 && /^\/(?!\/)[^\s"<>]*$/.test(target.value)) {
+      return ok({ type: "click", action: { type: "path", path: target.value, valueSpan: target.span }, span });
+    }
     if (rest.length !== 3 || !NAME.test(target.value)) {
       return fail("an in-page link names one element on this page", tokens, 'for example: when clicked, go to "features"');
     }
@@ -219,6 +224,21 @@ function readEffect(tokens: readonly Token[]): Effect | string {
     const target = readTarget(rest);
     if (target !== null) return { type: "visibility", mode: verb, target };
     return `${verb} names one element in quotes`;
+  }
+  // D-58: flip the done of this todo | set the done of this todo to true
+  if ((verb === "flip" || verb === "set") && isKeyword(tokens[1], "the") && isAnyWord(tokens[3], "of") && isAnyWord(tokens[4], "this")) {
+    const field = tokens[2];
+    const item = tokens[5];
+    if (field === undefined || item === undefined || !isWordToken(field) || !isWordToken(item) || !STATE_NAME.test(field.text) || !STATE_NAME.test(item.text)) {
+      return verb === "flip" ? "write: flip the done of this todo" : 'write: set the title of this todo to "x"';
+    }
+    if (verb === "flip") {
+      if (tokens.length !== 6) return "write: flip the done of this todo";
+      return { type: "item-set", field: field.text, item: item.text, value: "flip", span: spanFromTokens(tokens) };
+    }
+    const value = isKeyword(tokens[6], "to") ? readStateLiteral(tokens.slice(7)) : null;
+    if (value === null) return 'write: set the done of this todo to true, or set the title of this todo to "x"';
+    return { type: "item-set", field: field.text, item: item.text, value, span: spanFromTokens(tokens) };
   }
   if (verb === "flip") {
     const target = readTarget(rest);
@@ -430,16 +450,18 @@ export function matchTextBinding(tokens: readonly Token[]): Body {
   // D-56: the text shows "{count} items in your cart"
   const quoted = tokens[3];
   if (tokens.length === 4 && isString(quoted)) {
-    const template: (string | StateReference)[] = [];
+    const template: (string | StateReference | WorkedOut)[] = [];
     let at = 0;
-    for (const match of quoted.value.matchAll(/\{([a-z][A-Za-z0-9]*)(?: of ([a-z][A-Za-z0-9]*))?\}/g)) {
+    for (const match of quoted.value.matchAll(/\{([^{}]+)\}/g)) {
+      const part = readWorkedOut(match[1]!.trim(), quoted.span);
+      if (part === null) return fail(`{${match[1]}} is not a value Kadam can show`, tokens, "use a remembered value ({count}), {number of todos}, {sum of price in cart}, or {count times price}");
       if (match.index! > at) template.push(quoted.value.slice(at, match.index));
-      template.push({ name: match[1]!, owner: match[2] ?? null, span: quoted.span });
+      template.push(part);
       at = match.index! + match[0].length;
     }
     if (at < quoted.value.length) template.push(quoted.value.slice(at));
-    const first = template.find((part): part is StateReference => typeof part !== "string");
-    if (first === undefined) return fail("the text shows words with a value in braces", tokens, 'for example: the text shows "{count} items in your cart"');
+    if (!template.some((part) => typeof part !== "string")) return fail("the text shows words with a value in braces", tokens, 'for example: the text shows "{count} items in your cart"');
+    const first = template.find((part): part is StateReference => typeof part !== "string" && !("kind" in part)) ?? { name: "", owner: null, span: quoted.span };
     return ok({ type: "text-binding", state: first, template, span: spanFromTokens(tokens) });
   }
   const state = readStateReference(tokens.slice(3));
@@ -449,7 +471,7 @@ export function matchTextBinding(tokens: readonly Token[]): Body {
 
 /** `it is hidden unless ...`: `matchSizeState` (0.1) steps aside. */
 export function isVisibilityBinding(tokens: readonly Token[]): boolean {
-  return isKeyword(tokens[0], "it") && isKeyword(tokens[1], "is") && isKeyword(tokens[2], "hidden") && isAnyWord(tokens[3], "unless");
+  return isKeyword(tokens[0], "it") && isKeyword(tokens[1], "is") && isKeyword(tokens[2], "hidden") && (isAnyWord(tokens[3], "unless") || (isKeyword(tokens[3], "when") && tokens.length > 5));
 }
 
 // it is hidden unless isOpen of menu1 is true
@@ -462,17 +484,56 @@ export function matchVisibilityBinding(tokens: readonly Token[]): Body {
   if (state === null || value === null) {
     return fail("write: it is hidden unless <state> [of <element>] is <value>", tokens, "for example: it is hidden unless isOpen of menu1 is true");
   }
-  return ok({ type: "visibility-binding", state, value, span: spanFromTokens(tokens) });
+  return ok({ type: "visibility-binding", state, value, ...(isKeyword(tokens[3], "when") ? { when: true as const } : {}), span: spanFromTokens(tokens) });
 }
 
 // D-56: its words go into query (a text field, text area or dropdown)
 export function matchFieldBinding(tokens: readonly Token[]): Body {
-  const words = tokens.slice(0, 5).map((token) => token.text.toLowerCase()).join(" ");
-  if (words !== "its words go into" && words !== "what it says goes into") {
-    if (tokens.slice(0, 4).map((token) => token.text.toLowerCase()).join(" ") !== "its words go into") return null;
-  }
-  const start = tokens[0]!.text.toLowerCase() === "its" ? 4 : 5;
+  // D-58: also `its value goes into done` (a checkbox, slider, dropdown or number field).
+  const four = tokens.slice(0, 4).map((token) => token.text.toLowerCase()).join(" ");
+  const five = tokens.slice(0, 5).map((token) => token.text.toLowerCase()).join(" ");
+  if (four !== "its words go into" && four !== "its value goes into" && five !== "what it says goes into") return null;
+  const start = four === "its words go into" || four === "its value goes into" ? 4 : 5;
   const state = readStateReference(tokens.slice(start));
-  if (state === null) return fail("write: its words go into <text state>", tokens, "for example: its words go into query, after it remembers query, a text that starts as \"\"");
+  if (state === null) return fail("write: its words go into <state>, or its value goes into <state>", tokens, "for example: its words go into query, after it remembers query, a text that starts as \"\"");
   return ok({ type: "field-binding", state, span: spanFromTokens(tokens) });
+}
+
+/** D-58: what is inside braces in `the text shows "..."`. */
+function readWorkedOut(inner: string, span: import("../source/source-file.js").Span): StateReference | WorkedOut | null {
+  const name = "[a-z][A-Za-z0-9]*";
+  const ref = (text: string): StateReference | number | null => {
+    if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
+    const m = new RegExp(`^(${name})(?: of (${name}))?$`).exec(text);
+    return m === null ? null : { name: m[1]!, owner: m[2] ?? null, span };
+  };
+  let m: RegExpExecArray | null;
+  if ((m = new RegExp(`^(?:the )?(?:number|count) of (${name})$`).exec(inner)) !== null) return { kind: "count", source: m[1]!, span };
+  if ((m = new RegExp(`^(?:the )?(?:sum|total) of (?:the )?(${name}) (?:in|of) (${name})$`).exec(inner)) !== null) return { kind: "sum", field: m[1]!, source: m[2]!, span };
+  if ((m = new RegExp(`^(.+?) (times|plus|minus|divided by) (.+)$`).exec(inner)) !== null) {
+    const left = ref(m[1]!);
+    const right = ref(m[3]!);
+    if (left === null || right === null) return null;
+    return { kind: "calc", op: m[2] as "times" | "plus" | "minus" | "divided by", left, right, span };
+  }
+  const single = ref(inner);
+  return single === null || typeof single === "number" ? null : single;
+}
+
+// D-58: every 30 seconds, reload products | after 3 seconds, hide "banner" | every minute, ...
+export function matchTimer(tokens: readonly Token[]): Body {
+  const first = tokens[0]?.text.toLowerCase();
+  if (first !== "every" && first !== "after") return null;
+  const hint = 'for example: every 30 seconds, reload products, or after 3 seconds, hide "banner"';
+  const comma = tokens.findIndex((token) => token.kind === "comma");
+  if (comma === -1) return fail(`write: ${first} 30 seconds, <effect>`, tokens, hint);
+  const when = tokens.slice(1, comma).map((token) => token.text.toLowerCase());
+  let seconds: number | null = null;
+  if (when.length === 1 && /^(second|minute)$/.test(when[0]!)) seconds = when[0] === "minute" ? 60 : 1;
+  else if (when.length === 2 && /^\d+(\.\d+)?$/.test(when[0]!) && /^(seconds?|minutes?)$/.test(when[1]!)) seconds = Number(when[0]) * (when[1]!.startsWith("minute") ? 60 : 1);
+  if (seconds === null || seconds <= 0) return fail(`write: ${first} 30 seconds, <effect> (a number of seconds or minutes)`, tokens, hint);
+  if (first === "every" && seconds < 1) return fail("a repeating timer runs at most once a second", tokens, "use every 1 second or more");
+  const effects = readEffects(tokens.slice(comma + 1));
+  if (typeof effects === "string") return fail(effects, tokens.slice(comma + 1), EFFECT_HINT);
+  return ok({ type: "timer", every: first === "every", seconds, effects, span: spanFromTokens(tokens) });
 }

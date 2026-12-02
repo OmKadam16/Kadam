@@ -140,6 +140,11 @@
     "examples": "has a 2px dashed red border   ·   has a 1px #E5E5E5 border on the bottom   ·   has a dotted blue border on the left and right"
   },
   {
+    "name": "Effects on a timer (D-58)",
+    "version": "0.3",
+    "examples": "every 30 seconds, reload products   ·   after 3 seconds, hide \"banner\""
+  },
+  {
     "name": "Element kind declaration",
     "version": "0.1",
     "examples": "a button   ·   an image that is 560px by 360px   ·   a text field"
@@ -627,7 +632,7 @@
   {
     "name": "What is typed into a field goes into a text state (D-56)",
     "version": "0.3",
-    "examples": "its words go into query"
+    "examples": "its words go into query   ·   its value goes into done"
   },
   {
     "name": "Who said a quote (D-52)",

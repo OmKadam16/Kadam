@@ -338,7 +338,9 @@ export function compileProject(
       template.repeat !== undefined
         ? generatePages(template, pageEntry.route, data, diagnostics)
         : [{ page: template, route: pageEntry.route }];
-    if (template.repeat === undefined && dynamicRoute) {
+    // D-58: a paragraph page at a `:id` route (pages/products/[id].kdm) is one page, filled in the browser.
+    const browserRoute = dynamicRoute && template.repeat === undefined && /\[[a-z][A-Za-z0-9]*\]/.test(sourcePath);
+    if (template.repeat === undefined && dynamicRoute && !browserRoute) {
       diagnostics.error(
         "KDM3044",
         `the route "${pageEntry.route}" has a :field segment, but ${sourcePath} is not made for each record`,

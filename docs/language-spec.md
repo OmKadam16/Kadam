@@ -2996,6 +2996,44 @@ shows only when there are no records. The page does not fetch those rows
 again. Lists shaped by remembered values (search, paging) and remembered
 lists stay in the browser.
 
+### 17.3f App logic (D-58 part A)
+
+**Shown only sometimes.** A header `Only when signedIn is true:` holds what
+shows only then; an `Otherwise:` header right after it, at the same indent,
+holds what shows the rest of the time. In blocks: `it is hidden unless
+signedIn is true` and `it is hidden when signedIn is true`.
+
+**Fields keep values.** `Its value goes into done.` on a checkbox keeps true
+or false; on a slider, a number; on a dropdown or text field, text (or a
+number, when the remembered value is a number). `Its words go into query.`
+still works for words.
+
+**Worked-out values.** In text: `{number of todos}` (how many records a list
+has), `{sum of price in cart}` (a number field added up), and `{count times
+price}`, `plus`, `minus`, `divided by` with remembered numbers or plain
+numbers. They follow the values and lists they use.
+
+**Rows that change.** Inside `For each todo in todos:`, `When clicked, flip
+the done of this todo.` (a true-or-false field) and `When clicked, set the
+title of this todo to "x".` change that row's record. Lists with `Only where
+the done of todo is false.` show it moving. `a done as yes/no` is `a done as
+true or false`.
+
+**Timers.** `Every 30 seconds, reload products.` (at most once a second, and
+waiting while the tab is hidden) and `After 3 seconds, it is hidden.` run on
+the thing they are written on.
+
+**Values in an address.** `It loads products from
+"/api/products?search={query}".` fills in the value (encoded) and loads again
+when it changes, after a short pause.
+
+**A page for one record.** `pages/products/[id].kdm` is the route
+`/products/:id`. It is written once, to `products/_id/index.html`; `kadam
+dev` and `kadam drive` send it for any `/products/7`, and a backend does the
+same (for example `app.get("/products/:id", ...)` sending that file). In its
+load address, `{id}` is the page's own `:id`. A backend may answer one record
+as an object. `It goes to "/products/7".` links to a path on the site.
+
 ### 17.4 Effects
 
 Each is one sentence, works in the block form too (lower case, no full stop),

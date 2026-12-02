@@ -634,6 +634,8 @@ export type F4Statement =
       readonly key?: "Escape" | "Enter";
       readonly effects: readonly Effect[];
     })
+  /** D-58: `every 30 seconds, reload products` | `after 3 seconds, hide "banner"`. */
+  | (NodeBase & { readonly type: "timer"; readonly every: boolean; readonly seconds: number; readonly effects: readonly Effect[] })
   /** D-56: `it remembers todos, a list where each todo has a title as text`: records kept in the page. */
   | (NodeBase & {
       readonly type: "list-state";
@@ -648,14 +650,25 @@ export type F4Statement =
       readonly type: "text-binding";
       /** The first value named; with a template, every value it names is in `template`. */
       readonly state: StateReference;
-      /** D-56: `the text shows "{count} items in your cart"`: words with values in them. */
-      readonly template?: readonly (string | StateReference)[] | undefined;
+      /** D-56: `the text shows "{count} items in your cart"`: words with values in them. D-58: worked-out values too. */
+      readonly template?: readonly (string | StateReference | WorkedOut)[] | undefined;
     })
   | (NodeBase & {
       readonly type: "visibility-binding";
       readonly state: StateReference;
       readonly value: StateLiteral;
+      /** D-58: `it is hidden when signedIn is true` (hidden while it has the value), for `Otherwise:`. */
+      readonly when?: true | undefined;
     });
+
+/**
+ * D-58: a value worked out from others, in braces: `{number of todos}`,
+ * `{sum of price in cart}`, `{count times price}`.
+ */
+export type WorkedOut =
+  | { readonly kind: "count"; readonly source: string; readonly span: Span }
+  | { readonly kind: "sum"; readonly field: string; readonly source: string; readonly span: Span }
+  | { readonly kind: "calc"; readonly op: "times" | "plus" | "minus" | "divided by"; readonly left: StateReference | number; readonly right: StateReference | number; readonly span: Span };
 
 export type StateType = "boolean" | "number" | "text";
 
@@ -696,6 +709,8 @@ export type Effect =
   /** D-56: `remove this todo`, inside the list; `clear todos`. */
   | { readonly type: "list-remove"; readonly item: string; readonly span: Span }
   | { readonly type: "list-clear"; readonly source: string; readonly span: Span }
+  /** D-58: `flip the done of this todo`, `set the title of this todo to "x"`: change the row's record. */
+  | { readonly type: "item-set"; readonly field: string; readonly item: string; readonly value: StateLiteral | "flip"; readonly span: Span }
   /** D-56: `show the message "Saved"`: a short notice that screen readers announce. */
   | { readonly type: "message"; readonly text: string; readonly span: Span }
   /** D-56: `send count to "/api/orders"` (POST), `put ...`, `patch ...`, `delete "/api/orders/1"`: JSON to any backend. */
@@ -1071,7 +1086,9 @@ export type ClickAction =
   | { readonly type: "anchor"; readonly elementName: string; readonly elementSpan: Span }
   | { readonly type: "email"; readonly address: string; readonly valueSpan: Span }
   | { readonly type: "phone"; readonly number: string; readonly valueSpan: Span }
-  | { readonly type: "download"; readonly path: string; readonly valueSpan: Span };
+  | { readonly type: "download"; readonly path: string; readonly valueSpan: Span }
+  // D-58: a path on this site (`go to "/products/7"`), as a plain link.
+  | { readonly type: "path"; readonly path: string; readonly valueSpan: Span };
 
 export interface ClickStatement extends NodeBase {
   readonly type: "click";

@@ -178,6 +178,7 @@ export function lowerDocument(
           (pageNode.externals ?? []).map((external) => ({ name: external.name, href: assetUrl(external.file, basePath) })),
           basePath,
           options.api === undefined ? null : { url: options.api.url, signIn: options.api.signIn === null ? null : `${basePath}${options.api.signIn}` },
+          route,
         );
   const context: LowerContext = {
     runtime,
@@ -1192,6 +1193,8 @@ function lowerAction(
       return { kind: "href", href: `tel:${click.action.number.replace(/[ ().-]/g, "")}`, download: false };
     case "download":
       return { kind: "href", href: assetUrl(click.action.path, context.basePath), download: true };
+    case "path":
+      return { kind: "href", href: `${context.basePath}${click.action.path}`, download: false };
     default:
       break;
   }

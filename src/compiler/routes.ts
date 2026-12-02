@@ -15,13 +15,16 @@ export function routeSlug(route: string): string {
   return normalized
     .slice(1, -1)
     .split("/")
-    .join("-");
+    .join("-")
+    // D-58: `:id` becomes `_id` in file names.
+    .replace(/:/g, "_");
 }
 
 export function routeOutputPath(route: string): string {
   const normalized = normalizeRoute(route);
   if (normalized === "/") return "index.html";
-  return `${normalized.slice(1)}index.html`;
+  // D-58: /products/:id/ is written once, to products/_id/index.html; the server sends it for /products/7.
+  return `${normalized.slice(1).replace(/:/g, "_")}index.html`;
 }
 
 export function normalizeBasePath(basePath: string = ""): string {
@@ -110,4 +113,27 @@ export function relativePathBetweenRoutes(fromRoute: string, toRoute: string): s
   const allParts = [...upParts, ...downParts];
   if (allParts.length === 0) return "./";
   return `${allParts.join("/")}/`;
+}
+
+/**
+ * D-58: the file written for a page at a `:id` route (`products/_id/index.html`)
+ * when a request is for `/products/7`; null when no such page matches.
+ */
+export function routePatternFile(files: Iterable<string>, path: string): string | null {
+  const want = path.replace(/^\//, "").replace(/\/?$/, "/").split("/").filter(Boolean);
+  for (const file of files) {
+    const clean = file.replace(/^\//, "");
+    if (!clean.endsWith("index.html") || !clean.includes("_")) continue;
+    const parts = clean.slice(0, -"index.html".length).split("/").filter(Boolean);
+    if (parts.length !== want.length || !parts.some((part) => /^_[a-z][A-Za-z0-9]*$/.test(part))) continue;
+    if (parts.every((part, at) => /^_[a-z][A-Za-z0-9]*$/.test(part) || part === want[at])) return file;
+  }
+  return null;
+}
+
+/** D-58: true when a page's route (`/products/:id/`) matches an address (`/products/7`). */
+export function routeMatches(route: string, path: string): boolean {
+  const a = route.split("/").filter(Boolean);
+  const b = path.split("#")[0]!.split("?")[0]!.split("/").filter(Boolean);
+  return a.length === b.length && a.every((part, at) => part === b[at] || (part.startsWith(":") && b[at] !== ""));
 }

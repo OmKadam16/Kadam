@@ -2566,4 +2566,88 @@ no role are found only when they are focusable or say `cursor: pointer`.
 **Measured.** `browse/bench/browse.mjs` runs the same tasks on public sites with
 browse, with an accessibility snapshot after every step (Playwright's
 `ariaSnapshot`) and with a screenshot after every step; the results are in
-`browse/bench/BROWSE-RESULTS.md`.
+`browse/bench/BROWSE-RESULTS.md`. Run of 2026-12-01 (six tasks, 16 steps):
+browse 13,463 tokens, a tree after every step 269,933 (20× more), a
+screenshot after every step 25,634 (1.9× more). The win over trees is large
+everywhere. The win over screenshots is small, because a big page's first
+outline costs about as much as one screenshot. Menus, side columns and
+footers show only their first four things (`browse_read nav "Site"` lists
+the rest), and a name repeated many times is counted instead of listed; that
+took about 6% off. What is left is mostly the page's own content.
+
+### D-58 — What frontend frameworks do: app logic, patterns and the rest of CSS
+
+**Status:** accepted 2026-12-01, all three parts, Part A first (approved by the user).
+
+**Problem.** Kadam covers most of HTML and CSS and, since D-56, sends data and
+keeps lists. What people build with React, Vue or Svelte also needs logic
+those frameworks make easy: values worked out from other values, parts shown
+only in some cases, rows that can be edited, timers, requests that use what
+was typed, pages for one record, and components that keep their own state.
+The rest of CSS (`docs/coverage.md`) still has small gaps.
+
+**Proposal, in three parts.** Each sentence is checked and compiled like the
+rest of the language, with no hand-written JavaScript.
+
+**Part A. App logic.**
+
+1. *Worked-out values:* `{number of todos}`, `{sum of price in cart}`,
+   `{count times price}` in text, and `set total to count times price`.
+2. *Shown only sometimes:* a header `Only when signedIn is true:` holds what
+   shows then, and an `Otherwise:` header that follows holds what shows when
+   it is not.
+3. *Every field keeps a value:* a checkbox (`It is checked when done`), a
+   slider, a dropdown and a number field, like `Its words go into` does for
+   text.
+4. *Rows that can be edited:* a checkbox or button in a row changes that
+   record (`When clicked, flip the done of this todo.`), plus `sorted by` a
+   remembered value.
+5. *Timers:* `Every 30 seconds, reload products.` and `After 3 seconds, hide
+   the banner.` (paused when the tab is hidden; off for reduced motion when
+   they move things).
+6. *Requests that use values:* `It loads products from
+   "/api/products?search={query}".` loads again when `query` changes, after
+   a short pause in typing.
+7. *A page for one record:* `pages/products/[id].kdm` is `/products/7`, and
+   it can load `"/api/products/{id}"`.
+
+**Part B. Components with their own state.** Each use of a component keeps
+its own remembered values (`A Counter` used three times counts three times),
+so tabs, accordions, counters and modals can be made once and used anywhere.
+
+**Part C. Patterns and the rest of CSS.**
+
+1. *Patterns:* a carousel (`Photos, a carousel:` with arrows and dots), a
+   dropdown menu that opens under its button, a meter, an address block and
+   field groups (fieldset).
+2. *Motion:* custom easing (`it eases out quickly`) and named keyframe
+   animations (`it pulses`, `it shakes`, `it spins`, `it bounces`, `it floats`).
+3. *Layout:* grid rows, named grid areas (`The header spans the top row.`),
+   row spans, `order`, and placing a thing at an offset inside its parent.
+4. *Text and the rest:* word spacing, hyphens, text in columns, underline
+   colour and thickness, conic gradients, `user-select`, `pointer-events`,
+   caret and scrollbar colours, high-contrast mode, drop shadows on cut-out
+   pictures and 3D perspective.
+
+`docs/coverage.md` is brought up to date as each part lands. Each part gets
+its own tests, both browsers, and a GPT first-try brief that uses it.
+
+**Not in scope.** Hand-written JavaScript in pages (the D-42 escape hatches
+stay as they are), 3D models beyond D-47, and real-time sockets.
+
+**Part A implemented 2026-12-01.** All seven pieces, as in
+`docs/language-spec.md` section 17.3f. Notes:
+
+- `set total to count times price` was left out: `{count times price}` in
+  text covers showing it, and a stored copy would have to be kept in step.
+- A path on the site is now a link (`It goes to "/products/7".`), since pages
+  for one record need it.
+- `kadam drive` gained `wait 3`, for timers. Canned answers in
+  `checks/api.json` can name an address with its query
+  (`"GET /api/products?search=pea"`).
+- Fixed on the way: `It remembers signedIn, ...` kept its capital letters
+  only when written in the standard form; it now always does.
+- Pages that load data at run time (`examples/reference/shop`,
+  `test/fixtures/server-shop`) get the small helpers for addresses with
+  values in their script; nothing else changed.
+

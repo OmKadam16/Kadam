@@ -68,7 +68,7 @@ export function usesRuntime(elements: readonly ElementNode[]): boolean {
         element.statements.some((statement) => {
           if (statement.type === "scoped" && statement.scope.kind === "state") return true;
           const type = inner(statement).type;
-          return type === "event" || type === "remember" || type === "field-binding" || type === "list-state" || type === "text-binding" || type === "visibility-binding" || type === "starts-hidden" || type === "data-load" || type === "form-state" || type === "background-play" || type === "lightbox" || type === "embed" || type === "cursor-effect" ||
+          return type === "event" || type === "timer" || type === "remember" || type === "field-binding" || type === "list-state" || type === "text-binding" || type === "visibility-binding" || type === "starts-hidden" || type === "data-load" || type === "form-state" || type === "background-play" || type === "lightbox" || type === "embed" || type === "cursor-effect" ||
             (statement.type === "button-effect" && (statement.effect === "magnetic" || statement.effect === "ripple")) ||
             (statement.type === "text-effect" && statement.effect === "scramble");
         }) ||
@@ -230,6 +230,29 @@ export function checkRuntime(
         }
         return;
       }
+      case "item-set": {
+        // D-58: inside the list that shows each <item>, a field its records have, with a value of its type.
+        let ancestor: ElementNode | null = from;
+        while (ancestor !== null && !(ancestor.runtimeList !== undefined && ancestor.runtimeList.item === value.item)) ancestor = index.parents.get(ancestor) ?? null;
+        const owner = ancestor === null ? undefined : loaders.get(ancestor.runtimeList!.source);
+        if (ancestor === null || owner === undefined) {
+          diagnostics.error("KDM3005", `this ${value.item} means the row it is in, so it goes inside the list that shows each ${value.item}`, value.span, `put the button under: For each ${value.item} in ...`);
+          return;
+        }
+        const listed = owner.statements.find((s) => s.type === "list-state");
+        const shape = listed?.type === "list-state" ? listed.shape : owner.statements.find((s) => s.type === "data-shape");
+        const field = shape?.type === "data-shape" ? shape.fields.find((f) => f.name === value.field) : undefined;
+        if (field === undefined) {
+          diagnostics.error("KDM3005", `each ${value.item} has no ${value.field}`, value.span, shape?.type === "data-shape" ? `it has: ${shape.fields.map((f) => f.name).join(", ")}` : "say what each record has");
+          return;
+        }
+        const want = field.type === "yes/no" ? "boolean" : field.type === "number" ? "number" : "text";
+        if (value.value === "flip" ? want !== "boolean" : value.value.kind !== want) {
+          diagnostics.error("KDM3005", value.value === "flip" ? `flip changes a yes/no field, and ${value.field} is ${field.type}` : `${value.field} is ${field.type}, so it cannot be set to ${value.value.kind === "text" ? "text" : `a ${value.value.kind}`}`, value.span,
+            value.value === "flip" ? `give each ${value.item} a yes/no field, such as: a done as yes/no` : `set it to ${want === "boolean" ? "true or false" : want === "number" ? "a number" : "quoted text"}`);
+        }
+        return;
+      }
       case "list-remove": {
         let ancestor: ElementNode | null = from;
         while (ancestor !== null && !(ancestor.runtimeList !== undefined && ancestor.runtimeList.item === value.item)) ancestor = index.parents.get(ancestor) ?? null;
@@ -292,13 +315,45 @@ export function checkRuntime(
           literal(state(scoped.scope.state, element, null, "a style that follows state"), scoped.scope.value);
         }
         const statement = inner(scoped);
-        if (statement.type === "event") {
+        if (statement.type === "event" || statement.type === "timer") {
           for (const item of statement.effects) effect(item, element);
         } else if (statement.type === "field-binding") {
-          state(statement.state, element, "text", "its words go into");
+          // D-58: a checkbox keeps a boolean, a slider a number, the others text (a number field may keep a number).
+          const kind = kindOf(element);
+          const want = kind === "checkbox" ? "boolean" : kind === "slider" ? "number" : null;
+          const kept = state(statement.state, element, want, kind === "checkbox" || kind === "slider" ? "its value goes into" : "its words go into");
+          if (kept !== null && want === null && kept.type === "boolean") {
+            diagnostics.error("KDM3005", `a ${kind} keeps words or a number, but ${kept.name} is a boolean`, statement.state.span, "use a checkbox for true or false");
+          }
         } else if (statement.type === "text-binding") {
           if (statement.template === undefined) state(statement.state, element, null, "the text shows");
-          else for (const part of statement.template) if (typeof part !== "string") state(part, element, null, "the text shows");
+          else {
+            for (const part of statement.template) {
+              if (typeof part === "string") continue;
+              if (!("kind" in part)) {
+                state(part, element, null, "the text shows");
+                continue;
+              }
+              // D-58: worked-out values name real lists, number fields and number states.
+              if (part.kind === "count" || part.kind === "sum") {
+                const owner = loaders.get(part.source);
+                if (owner === undefined) {
+                  diagnostics.error("KDM3012", `nothing on this page remembers or loads a list called ${part.source}`, part.span, "name a list the page loads (It loads ... from) or remembers (It remembers ..., a list where ...)");
+                  continue;
+                }
+                if (part.kind === "sum") {
+                  const listed = owner.statements.find((s) => s.type === "list-state");
+                  const shape = listed?.type === "list-state" ? listed.shape : owner.statements.find((s) => s.type === "data-shape");
+                  const field = shape?.type === "data-shape" ? shape.fields.find((f) => f.name === part.field) : undefined;
+                  if (field === undefined || field.type !== "number") {
+                    diagnostics.error("KDM3005", `each record of ${part.source} has no number called ${part.field}`, part.span, shape?.type === "data-shape" ? `its number fields: ${shape.fields.filter((f) => f.type === "number").map((f) => f.name).join(", ") || "none"}` : "say what each record has");
+                  }
+                }
+                continue;
+              }
+              for (const side of [part.left, part.right]) if (typeof side !== "number") state(side, element, "number", `${part.op}`);
+            }
+          }
         } else if (statement.type === "visibility-binding") {
           literal(state(statement.state, element, null, "it is hidden unless"), statement.value);
           bound.add(element);
@@ -391,6 +446,12 @@ function checkLoaders(elements: readonly ElementNode[], index: PageRuntimeIndex,
         continue;
       }
       if (load.type !== "data-load") continue;
+      // D-58: `{query}` in the address is a remembered value; the data loads again when it changes.
+      // ({:id} is the page's own address, on a page for one record.)
+      for (const match of load.url.matchAll(/\{([a-z][A-Za-z0-9]*)(?: of ([a-z][A-Za-z0-9]*))?\}/g)) {
+        const resolved = resolveState({ name: match[1]!, owner: match[2] ?? null, span: load.urlSpan }, element, index);
+        if (typeof resolved === "string") diagnostics.error("KDM3012", `{${match[1]}} in the address: ${resolved}`, load.urlSpan, `remember it first: It remembers ${match[1]}, a text that starts as "".`);
+      }
       if (loaders.has(load.name)) {
         diagnostics.error("KDM3045", `two elements load "${load.name}"`, load.nameSpan, "give each loaded data its own name");
       }

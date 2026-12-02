@@ -107,7 +107,7 @@ import {
   matchTextBinding,
   matchVisibilityBinding,
 } from "./matchers-f4.js";
-import { matchFieldBinding, readStateLiteral, readStateReference } from "./matchers-f4.js";
+import { matchFieldBinding, matchTimer, readStateLiteral, readStateReference } from "./matchers-f4.js";
 import type { StateLiteral, StateReference } from "../ast/nodes.js";
 import { PROPERTIES, matchPropertySentence, propertyNamed } from "./properties.js";
 import { closestMatches } from "./suggest.js";
@@ -219,7 +219,7 @@ const F8_TEMPLATES: readonly StatementTemplate[] = [
   { id: "snap", description: "Children snap while scrolling (carousel)", since: "0.3",
     examples: ["its children snap into place"], match: (tokens) => matchSnap(tokens) },
   { id: "field-binding", description: "What is typed into a field goes into a text state (D-56)", since: "0.3",
-    examples: ["its words go into query"], match: (tokens) => matchFieldBinding(tokens) },
+    examples: ["its words go into query", "its value goes into done"], match: (tokens) => matchFieldBinding(tokens) },
   { id: "tab-start", description: "The tab a tab group starts on (D-55)", since: "0.3",
     examples: ['it starts on "yearly1"'], match: (tokens) => matchTabStart(tokens) },
   { id: "tab-style", description: "How a tab group's tabs look (D-55)", since: "0.3",
@@ -410,6 +410,8 @@ const F4_TEMPLATES: readonly StatementTemplate[] = [
       'when clicked, open dialog "signupDialog"', "when clicked, close the dialog",
       "when clicked, add 1 to count of cart1", "when clicked, flip isOpen of menu1"],
     match: (tokens) => matchClickEffects(tokens) },
+  { id: "timer", description: "Effects on a timer (D-58)", since: "0.3",
+    examples: ["every 30 seconds, reload products", 'after 3 seconds, hide "banner"'], match: (tokens) => matchTimer(tokens) },
   { id: "key-event", description: "Key press effects", since: "0.3",
     examples: ['when the Escape key is pressed, hide "menu1"', "when the Escape key is pressed, it is hidden"],
     match: (tokens) => matchKeyEvent(tokens) },

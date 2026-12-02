@@ -24,7 +24,7 @@ const TOPIC_OF: Readonly<Record<string, string>> = {
   "field-label": "forms", "field-placeholder": "forms", "field-type": "forms", "f1-field-type": "forms", options: "forms", "f1-state": "forms",
   "form-action": "forms", submit: "forms", "form-state": "forms", "field-error": "forms", "progress-value": "forms", range: "forms",
   "placeholder-color": "forms", summary: "forms", "starts-open": "forms",
-  click: "behaviour", "tab-start": "layout", "tab-style": "layout", "field-binding": "behaviour", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
+  click: "behaviour", "tab-start": "layout", "tab-style": "layout", "field-binding": "behaviour", timer: "behaviour", "f4-click": "behaviour", "click-effects": "behaviour", "key-event": "behaviour", remember: "behaviour", "text-binding": "behaviour",
   "visibility-binding": "behaviour", "starts-hidden": "behaviour", "data-load": "behaviour", "data-shape": "behaviour", "data-state": "behaviour",
   external: "behaviour", "raw-css": "behaviour", "stylesheet-class": "behaviour",
 };
@@ -54,6 +54,8 @@ export function agentTopic(topic: string): string | null {
       'When clicked, send count, note to "/api/orders". · When it is sent, it shows the thanks note. · When sending fails, it shows the sorry note. · put, patch, delete "/api/orders/7" · A form: It sends to "/contact".',
       'Text says "{count} items in your cart". · It remembers theme, a text that starts as "light", kept across visits. · When clicked, show the message "Saved".',
       'It remembers query, a text that starts as "". · A search input labelled "Search". Its words go into query. · `For each product in products:` then, indented under it, `    Only where the name of product contains query.`',
+      'Only when signedIn is true: (then what shows only then) · Otherwise: (what shows the rest of the time) · Its value goes into done. (a checkbox, slider or dropdown) · Text says "{number of todos} left, {sum of price in cart} in all, {count times price}".',
+      'In a row: When clicked, flip the done of this todo. · Every 30 seconds, reload products. · After 3 seconds, it is hidden. · It loads products from "/api/products?search={query}". · pages/products/[id].kdm is /products/7: it loads product from "/api/products/{id}". · It goes to "/products/7".',
       'It remembers todos, a list where each todo has a title as text. · When there are none, it shows the empty note. · For each todo in todos: (then its lines, with {title}) · When clicked, add the words of the new todo field to todos. · When clicked, remove this todo. · When clicked, clear todos.',
     );
   }

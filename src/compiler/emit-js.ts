@@ -24,6 +24,7 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     ...runtime.handlers.flatMap((handler) => handler.effects.map((effect) => effect.type)),
     // D-56: clicks inside list rows use the same steps.
     ...(runtime.itemHandlers ?? []).flatMap(([, list]) => list.map((effect) => effect.type)),
+    ...(runtime.timers ?? []).flatMap(([, , list]) => list.map((effect) => effect.type)),
   ]);
   const usesState = runtime.states.length > 0;
   const lines: string[] = [HEADER, "", "const nodes = new Map();", 'for (const node of document.querySelectorAll("[data-kdm-id]")) nodes.set(node.getAttribute("data-kdm-id"), node);', ""];
@@ -45,7 +46,7 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
   const loads = runtime.loaders.length > 0;
   if (loads) {
     lines.push(
-      `const loaders = ${json(runtime.loaders.map((l) => [l.source, l.url, l.nodeId, l.fields, l.loading, l.empty, l.error, l.lists.map((list) => [list.template, list.filters, list.sort, list.limit, list.paging])]))};`,
+      `const loaders = ${json(runtime.loaders.map((l) => [l.source, l.url, l.nodeId, l.fields, l.loading, l.empty, l.error, l.lists.map((list) => [list.template, list.filters, list.sort, list.limit, list.paging]), ...(l.params === undefined ? [] : [l.params])]))};`,
     );
   }
   lines.push("");
@@ -54,7 +55,19 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
   const render: string[] = [];
   if ((runtime.templates ?? []).length > 0) {
     lines.push(`const templates = ${json(runtime.templates)};`);
-    render.push('  for (const [id, parts] of templates) nodes.get(id).textContent = parts.map((part) => (typeof part === "string" ? part : String(state.get(part[0])))).join("");');
+    // D-58: worked-out values: a list's length, a sum of one field, or two values put together.
+    lines.push(
+      "const number = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));",
+      "const side = (value) => (typeof value === \"number\" ? value : Number(state.get(value[0])));",
+      "function worked(part) {",
+      "  if (part.length === 1) return String(state.get(part[0]));",
+      "  if (part[0] === \"count\") return String((typeof cached === \"undefined\" ? [] : cached.get(part[1]) ?? []).length);",
+      "  if (part[0] === \"sum\") return number((typeof cached === \"undefined\" ? [] : cached.get(part[2]) ?? []).reduce((total, record) => total + (Number(record[part[1]]) || 0), 0));",
+      "  const [a, b] = [side(part[2]), side(part[3])];",
+      "  return number(part[1] === \"times\" ? a * b : part[1] === \"plus\" ? a + b : part[1] === \"minus\" ? a - b : b === 0 ? 0 : a / b);",
+      "}",
+    );
+    render.push('  for (const [id, parts] of templates) nodes.get(id).textContent = parts.map((part) => (typeof part === "string" ? part : worked(part))).join("");');
   }
   if ((runtime.persisted ?? []).length > 0) {
     // D-56: kept across visits, in this browser; a stored value of the wrong type is ignored.
@@ -84,6 +97,10 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
   }
   if (runtime.visibilityBindings.length > 0) {
     render.push("  for (const [id, key, value, attribute] of shown) nodes.get(id).toggleAttribute(attribute, state.get(key) !== value);");
+  }
+  if ((runtime.hiddenWhen ?? []).length > 0) {
+    lines.push(`const hiddenWhen = ${json(runtime.hiddenWhen)};`);
+    render.push("  for (const [id, key, value, attribute] of hiddenWhen) nodes.get(id).toggleAttribute(attribute, state.get(key) === value);");
   }
   if (runtime.whenBindings.length > 0) {
     render.push("  for (const [id, key, value, attribute] of styled) nodes.get(id).toggleAttribute(attribute, state.get(key) === value);");
@@ -357,7 +374,7 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
   if (effects.has("flip")) cases.push('      case "toggle": state.set(effect[1], !state.get(effect[1])); break;');
   if (effects.has("add")) cases.push('      case "add": state.set(effect[1], state.get(effect[1]) + effect[2]); break;');
   if (effects.has("reload")) cases.push('      case "reload": load(loaders.find((entry) => entry[0] === effect[1])); break;');
-  const listEffects = effects.has("list-add") || effects.has("list-remove") || effects.has("list-clear");
+  const listEffects = effects.has("list-add") || effects.has("list-remove") || effects.has("list-clear") || effects.has("item-set");
   const itemHandlers = runtime.itemHandlers ?? [];
   if (itemHandlers.length > 0) {
     // D-56: a click inside a list row runs for that row's record.
@@ -409,6 +426,8 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     if (effects.has("list-add")) cases.push('      case "list-add": listAdd(effect); break;');
     if (effects.has("list-remove")) cases.push('      case "list-remove": if (item !== null) { cached.set(item.source, (cached.get(item.source) ?? []).filter((record) => record !== item.record)); keepList(item.source); } break;');
     if (effects.has("list-clear")) cases.push('      case "list-clear": cached.set(effect[1], []); keepList(effect[1]); break;');
+    // D-58: the row's record changes; the list shows it again (with its filters) at the end of run().
+    if (effects.has("item-set")) cases.push('      case "item-set": if (item !== null) { item.record[effect[1]] = effect[2] === 1 ? !item.record[effect[1]] : effect[3]; keepList(item.source); } break;');
   }
   if (effects.has("message")) {
     // D-56: one message area for the page, in place from the start so screen readers announce it.
@@ -475,6 +494,7 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
     "  render();",
     ...(addressed ? ["  writeAddress();"] : []),
     ...(loads ? ["  for (const entry of loaders) showRecords(entry);"] : []),
+    ...(runtime.loaders.some((loader) => loader.params !== undefined) ? ["  followAddresses();"] : []),
     "}",
     "",
   );
@@ -491,11 +511,25 @@ export function emitRuntimeJs(runtime: IrRuntime): string {
       `for (const [id, key] of ${json(runtime.fieldBindings)}) {`,
       "  const node = nodes.get(id);",
       '  const control = node.matches("input, textarea, select") ? node : node.querySelector("input, textarea, select");',
-      "  control.value = String(state.get(key));",
-      '  control.addEventListener("input", () => {',
-      "    state.set(key, control.value);",
+      "  // D-58: a checkbox keeps true or false; a number state keeps a number.",
+      "  const kind = typeof state.get(key);",
+      '  if (control.type === "checkbox") control.checked = state.get(key) === true;',
+      "  else control.value = String(state.get(key));",
+      '  control.addEventListener(control.type === "checkbox" ? "change" : "input", () => {',
+      '    if (control.type === "checkbox") state.set(key, control.checked);',
+      '    else if (kind === "number") { const number = Number(control.value); if (control.value !== "" && Number.isFinite(number)) state.set(key, number); }',
+      "    else state.set(key, control.value);",
       "    run([]);",
       "  });",
+      "}",
+    );
+  }
+  if ((runtime.timers ?? []).length > 0) {
+    // D-58: a repeating timer waits while the tab is hidden.
+    lines.push(
+      `for (const [ms, again, effects] of ${json((runtime.timers ?? []).map(([ms, again, list]) => [ms, again, list.map(compactEffect)]))}) {`,
+      "  if (again === 1) setInterval(() => { if (!document.hidden) run(effects); }, ms);",
+      "  else setTimeout(() => run(effects), ms);",
       "}",
     );
   }
@@ -549,6 +583,8 @@ function compactEffect(effect: IrEffect): readonly unknown[] {
       return ["list-remove", effect.source];
     case "list-clear":
       return ["list-clear", effect.source];
+    case "item-set":
+      return ["item-set", effect.field, effect.flip ? 1 : 0, effect.value];
     case "call":
       return ["call", effect.module, effect.name, effect.args];
     case "tell":
@@ -831,8 +867,23 @@ const LOADER_JS: readonly string[] = [
   "    }",
   "  }",
   "}",
+  "const addresses = new Map();",
+  "const fromRoute = (back) => decodeURIComponent(location.pathname.split(\"/\").filter(Boolean).at(-back) ?? \"\");",
+  "const addressOf = (entry) => entry[1].replace(/\\{([^}]+)\\}/g, (whole, name) => { const found = entry[8].find(([written]) => written === name); return found === undefined ? whole : encodeURIComponent(found[1].startsWith(\"route:\") ? fromRoute(Number(found[1].slice(6))) : String(state.get(found[1]))); });",
+  "const waiting = new Map();",
+  "// Load again when the values in the address change, after a short pause (typing).",
+  "function followAddresses() {",
+  "  for (const entry of loaders) {",
+  "    if (entry[8] === undefined || entry[1] === null || addressOf(entry) === addresses.get(entry[0])) continue;",
+  "    clearTimeout(waiting.get(entry[0]));",
+  "    waiting.set(entry[0], setTimeout(() => load(entry), 300));",
+  "  }",
+  "}",
   "async function load(entry) {",
-  "  const [source, url, containerId, fields, loadingId, emptyId, errorId] = entry;",
+  "  const [source, written, containerId, fields, loadingId, emptyId, errorId] = entry;",
+  "  // D-58: values in the address (`{query}`) come from the page's state, encoded.",
+  "  const url = entry[8] === undefined || written === null ? written : addressOf(entry);",
+  "  if (entry[8] !== undefined) addresses.set(source, url);",
   "  // D-56: rows the server already wrote into the page (kadam build --templates) are not fetched again.",
   "  if (nodes.get(containerId).hasAttribute(\"data-kdm-served\")) return;",
   "  // D-56: a remembered list has nothing to load; it starts empty, or as kept from the last visit.",
@@ -859,7 +910,8 @@ const LOADER_JS: readonly string[] = [
   "    const text = response.ok ? await response.text() : \"\";",
   "    if (response.ok && text.length <= 2000000) {",
   "      const data = JSON.parse(text);",
-  "      const items = Array.isArray(data) ? data : data !== null && typeof data === \"object\" && Array.isArray(data.items) ? data.items : null;",
+  "      // D-58: one record (an object) is a list of one, for a page about one record.",
+  "      const items = Array.isArray(data) ? data : data !== null && typeof data === \"object\" && Array.isArray(data.items) ? data.items : data !== null && typeof data === \"object\" && entry[8] !== undefined ? [data] : null;",
   "      if (items !== null && items.length <= 1000 && items.every((record) => validRecord(record, fields))) records = items;",
   "    }",
   "  } catch {",
@@ -896,6 +948,8 @@ const LOADER_JS: readonly string[] = [
   "    }",
   "  }",
   "  if (emptyId !== null) nodes.get(emptyId).toggleAttribute(\"data-kdm-hidden\", count !== 0);",
+  "  // D-58: counts and sums in text follow the list.",
+  "  if (typeof templates !== \"undefined\") render();",
   "}",
 ];
 

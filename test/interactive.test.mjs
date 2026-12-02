@@ -70,8 +70,10 @@ test("search: a field's words go into a state, and a list keeps the records that
   assert.deepEqual(errors(result), []);
   assert.match(html(result), /type="search"/);
   assert.match(homeJs(result), /\["name",false,"","home-shop1\.query",null,"contains"\]/);
-  assert.match(homeJs(result), /control\.addEventListener\("input"/);
-  assert.match(errors(page('A box:\n    It remembers count, a number that starts as 0.\n    An input labelled "X". Its words go into count.'))[0], /needs a text state, but count is a number/);
+  assert.match(homeJs(result), /control\.addEventListener\(control\.type === "checkbox" \? "change" : "input"/);
+  // D-58: a number field may keep a number; a true-or-false value needs a checkbox.
+  assert.deepEqual(errors(page('A box:\n    It remembers count, a number that starts as 0.\n    An input labelled "X". Its words go into count.')), []);
+  assert.match(errors(page('A box:\n    It remembers on, a boolean that starts as false.\n    An input labelled "X". Its words go into on.'))[0], /keeps words or a number, but on is a boolean/);
 });
 
 test("lists people change: add, remove this one, clear; checked where they are used", () => {

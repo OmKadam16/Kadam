@@ -31,7 +31,7 @@ type Loader = NonNullable<PageIR["runtime"]>["loaders"][number];
 
 /** Lists shaped by remembered values (search, paging) stay in the browser, as do remembered lists. */
 function served(loader: Loader): boolean {
-  return loader.url !== null && loader.lists.every((list) => list.paging === null && list.filters.every(([, , , key]) => key === null));
+  return loader.url !== null && loader.params === undefined && loader.lists.every((list) => list.paging === null && list.filters.every(([, , , key]) => key === null));
 }
 
 /** The element whose data-kdm-id is `id`, from its tag to its end tag. */
