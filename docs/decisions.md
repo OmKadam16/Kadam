@@ -2500,80 +2500,9 @@ stand-in backend: `{ "GET /api/products": [ ... ], "POST /api/orders":
 the one thing whose words contain them (`"Apples"` in `Apples, $3`).
 
 
-### D-57 — Kadam browse: any website, for a few tokens a step
+### D-57 — Kadam browse: any website, for a few tokens a step (moved)
 
-**Status:** accepted 2026-12-01 (the user asked for it: any website, very low
-token cost, a strong point to enter the market).
-
-**Problem.** `kadam drive` (D-53) makes checking a Kadam site cheap: about
-150 tokens a step, against 2,300 to 4,000 for an accessibility tree and about
-1,400 for a screenshot. But agents spend most of their browser tokens on
-sites that are not Kadam sites: docs, dashboards, admin pages, the user's own
-apps built with anything. Tools like the Claude in Chrome extension or
-Playwright's MCP send a whole accessibility tree or a screenshot after every
-step. The same idea as drive (short handles, and only what changed) works on
-any page, because every page has roles, names and a DOM.
-
-**Decision.** `kadam-browse`, an MCP server over stdio with six tools. It is
-its own package in `browse/`, with no dependencies and no code from the Kadam
-compiler, so it can ship on its own; the `kadam` command does not include it.
-
-- `browse_open url` loads the page and answers with a short outline: headings,
-  landmarks and the things you can use (links, buttons, fields, selects,
-  checkboxes, tabs, dialogs), each with a short handle like `b3 "Sign in"` or
-  `f1 "Email"`. Runs of similar things are folded (`+12 more like it`), and
-  text is clipped.
-- `browse_do steps` runs `click`, `type`, `press`, `select`, `scroll`,
-  `hover`, `back`, `wait for "words"`; each step answers with only what
-  changed: a new page (with its outline), dialogs that opened or closed,
-  things that appeared or went, values, focus, and new text.
-- `browse_read [handle]` gives the text of the page (or one part) when the
-  agent needs the content; `browse_find "words"` gives the handles that match;
-  `browse_look [handle]` a small picture when words are not enough;
-  `browse_tabs` lists and switches tabs.
-
-Handles are a letter for the kind and a number. Within one page a thing keeps
-its handle while it lives; across pages a thing with the same role, name and
-place among things with that name gets the same handle again, so a site's
-header keeps `l1`, `l2` on every page. Nothing depends on ids or classes.
-
-**The browser: option 1.** A real, visible Chrome window with its own
-persistent Kadam profile, `~/Kadam/browse-profile` by default (a folder the
-user can see and delete; the path is said when the window opens). The user signs in to sites there once and stays
-signed in. The user's everyday Chrome and its profile are never touched. If
-the window is already open (another agent session), browse attaches to it.
-`--headless` runs it hidden, for tests and the benchmark.
-
-**Later: option 2.** Driving the user's everyday Chrome through a locally
-loaded extension, so the agent can use tabs the user already has open. Not
-built now: it needs an extension and a native-messaging bridge, and acting in
-the user's own signed-in browser needs more care.
-
-**Safety, in the tool.** It never types into password fields or payment
-fields (card number, security code, expiry, IBAN): the user signs in and pays
-in the window. It does not try to get past CAPTCHAs; it says one is there and
-asks the user. Downloads are refused and reported. Native confirm and prompt
-boxes are cancelled and reported unless the step before says `accept`. Drive
-stays as it is: it still never leaves a Kadam site.
-
-**Weak spots, said plainly.** Canvas apps (maps, design tools, games) have
-no roles or names, so the outline is nearly empty and `browse_look` is
-needed. Cross-origin iframes (embedded checkouts, some editors) are not
-entered. Very dynamic pages (feeds, live tickers) report changes the agent
-did not cause. Pages whose controls are plain `div`s with click handlers and
-no role are found only when they are focusable or say `cursor: pointer`.
-
-**Measured.** `browse/bench/browse.mjs` runs the same tasks on public sites with
-browse, with an accessibility snapshot after every step (Playwright's
-`ariaSnapshot`) and with a screenshot after every step; the results are in
-`browse/bench/BROWSE-RESULTS.md`. Run of 2026-12-01 (six tasks, 16 steps):
-browse 13,463 tokens, a tree after every step 269,933 (20× more), a
-screenshot after every step 25,634 (1.9× more). The win over trees is large
-everywhere. The win over screenshots is small, because a big page's first
-outline costs about as much as one screenshot. Menus, side columns and
-footers show only their first four things (`browse_read nav "Site"` lists
-the rest), and a name repeated many times is counted instead of listed; that
-took about 6% off. What is left is mostly the page's own content.
+Moved with the code to its own repository, https://github.com/OmKadam16/KB-KadamBrowser- (`docs/decisions.md` there).
 
 ### D-58 — What frontend frameworks do: app logic, patterns and the rest of CSS
 
@@ -2665,3 +2594,7 @@ Tested in `test/patterns.test.mjs`, `test/browser/patterns.spec.mjs` (Chrome
 and Safari's engine, with axe) and the saved checks of
 `test/fixtures/patterns-site`.
 
+
+### D-59 — Kadam browse in the user's own Chrome (moved)
+
+Moved with the code to its own repository, https://github.com/OmKadam16/KB-KadamBrowser- (`docs/decisions.md` there).
